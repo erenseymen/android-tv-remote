@@ -283,6 +283,27 @@ class PreferencesDialog(Adw.Dialog):
         if hasattr(self._parent, "reload_shortcuts"):
             self._parent.reload_shortcuts()
 
+    def _update_input_row(self) -> None:
+        tv_ip = self._settings.get_string("tv-ip").strip()
+        name = f"{self._settings.get_string('tv-device-name')} {self._settings.get_string('tv-device-model')}".strip()
+        if tv_ip:
+            self._input_row.set_subtitle(GLib.markup_escape_text(name or "TV"))
+        else:
+            self._input_row.set_subtitle("The connected device")
+        self._input_clear_btn.set_visible(bool(tv_ip))
+
+    def _on_choose_input_device(self, *_args) -> None:
+        opener = getattr(self._parent, "_open_input_device_dialog", None)
+        if opener:
+            opener()
+
+    def _on_clear_input_device(self, *_args) -> None:
+        clear = getattr(self._parent, "_clear_input_target", None)
+        if clear:
+            clear()
+        else:
+            self._settings.set_string("tv-ip", "")
+
     def _build_ui(self) -> None:
         toolbar_view = Adw.ToolbarView()
         self.set_child(toolbar_view)
@@ -319,32 +340,29 @@ class PreferencesDialog(Adw.Dialog):
         info_label.add_css_class("dim-label")
         content.append(info_label)
 
-        # TV IP Configuration Group
-        tv_ip_group = Adw.PreferencesGroup(title="TV Input Routing")
-        content.append(tv_ip_group)
-        
-        tv_ip_row = Adw.ActionRow(title="TV IP Address")
-        tv_ip_row.set_subtitle("Input button will be sent to this TV (leave empty to use current device)")
-        
-        tv_ip_entry = Gtk.Entry()
-        tv_ip_entry.set_placeholder_text("e.g. 192.168.1.100")
-        tv_ip_entry.set_input_purpose(Gtk.InputPurpose.URL)
-        tv_ip_entry.set_hexpand(True)
-        tv_ip_entry.set_valign(Gtk.Align.CENTER)
-        
-        # Load current TV IP from settings
-        current_tv_ip = self._settings.get_string("tv-ip")
-        if current_tv_ip:
-            tv_ip_entry.set_text(current_tv_ip)
-        
-        # Save TV IP when changed
-        def on_tv_ip_changed(entry):
-            ip = entry.get_text().strip()
-            self._settings.set_string("tv-ip", ip)
-        
-        tv_ip_entry.connect("changed", on_tv_ip_changed)
-        tv_ip_row.add_suffix(tv_ip_entry)
-        tv_ip_group.add(tv_ip_row)
+        # Input button routing: which device receives the Input button
+        tv_group = Adw.PreferencesGroup(
+            title="Input Button",
+            description="For streaming boxes without TV inputs: send the Input button to your TV instead.",
+        )
+        content.append(tv_group)
+
+        self._input_row = Adw.ActionRow(title="Controls")
+        change_btn = Gtk.Button(label="Choose…", valign=Gtk.Align.CENTER)
+        change_btn.connect("clicked", self._on_choose_input_device)
+        self._input_clear_btn = Gtk.Button(
+            icon_name="edit-clear-symbolic",
+            valign=Gtk.Align.CENTER,
+            tooltip_text="Use the connected device",
+        )
+        self._input_clear_btn.add_css_class("flat")
+        self._input_clear_btn.connect("clicked", self._on_clear_input_device)
+        self._input_row.add_suffix(self._input_clear_btn)
+        self._input_row.add_suffix(change_btn)
+        tv_group.add(self._input_row)
+        self._update_input_row()
+        for key in ("tv-ip", "tv-device-name", "tv-device-model"):
+            self._settings.connect(f"changed::{key}", lambda *_: self._update_input_row())
 
         # Create preference groups for each category
         for category, actions in ACTION_CATEGORIES.items():

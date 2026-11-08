@@ -32,6 +32,7 @@ from .tls_identity import (
     ensure_tls_identity,
     rsa_public_numbers_from_cert,
     rsa_public_numbers_from_pem,
+    subject_attributes_from_cert,
 )
 
 logger = logging.getLogger(__name__)
@@ -70,6 +71,10 @@ class AtvPairingError(AtvRemoteError):
     """Pairing failed."""
 
 
+class AtvPairingUnsupportedError(AtvPairingError):
+    """The TV's remote service is too old for PIN pairing (it hangs up on the request)."""
+
+
 class AtvInvalidPinError(AtvPairingError):
     """The entered PIN was wrong."""
 
@@ -89,6 +94,34 @@ def is_port_open(host: str, port: int, timeout_s: float = 1.0) -> bool:
             return True
     except OSError:
         return False
+
+
+_OID_CN = "2.5.4.3"
+_OID_DN_QUALIFIER = "2.5.4.46"
+
+
+def probe_device_model(host: str, timeout_s: float = 2.0) -> str | None:
+    """Read the TV's model name without pairing.
+
+    The pairing port's certificate names the device, e.g.
+    "dnQualifier=jaws/jaws/MiTV-AFKR0" or "CN=atvremote/QM16XE_U/QM16XE_U/QM163E/<serial>".
+    Only a TLS handshake is made; nothing is shown on the TV. Blocking.
+    """
+    try:
+        ctx = _ssl_context(ensure_tls_identity())
+        with socket.create_connection((host, PAIRING_PORT), timeout=timeout_s) as raw:
+            with ctx.wrap_socket(raw) as tls:
+                der = tls.getpeercert(binary_form=True)
+        subject = subject_attributes_from_cert(der) if der else {}
+    except (OSError, ssl.SSLError, ValueError, IndexError):
+        return None
+    qualifier = subject.get(_OID_DN_QUALIFIER, "").split("/")
+    if len(qualifier) >= 3 and qualifier[2]:
+        return qualifier[2]
+    cn = subject.get(_OID_CN, "").split("/")
+    if len(cn) >= 4 and cn[0] == "atvremote" and cn[3]:
+        return cn[3]
+    return None
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -153,7 +186,15 @@ class AtvPairingSession:
             field(1, "atvremote"),          # service_name
             field(2, self._client_name),    # client_name
         )))
-        self._expect(_P_PAIRING_REQUEST_ACK)
+        try:
+            self._expect(_P_PAIRING_REQUEST_ACK)
+        except AtvPairingError as e:
+            if isinstance(e, AtvInvalidPinError) or "closed" not in str(e) and "lost" not in str(e):
+                raise
+            # Android TV Remote Service 2.x accepts TLS but drops the v2 pairing request.
+            raise AtvPairingUnsupportedError(
+                "The TV hung up on the pairing request; its Android TV Remote Service is probably outdated"
+            ) from e
 
         encoding = message(field(1, _ENCODING_HEXADECIMAL), field(2, _PIN_LENGTH))
         self._send(field(_P_OPTIONS, message(

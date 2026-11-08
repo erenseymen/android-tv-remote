@@ -30,13 +30,12 @@ from ..core.scrcpy_controller import (  # noqa: E402
     ScrcpyError,
 )
 from ..core.atv_remote import (  # noqa: E402
-    AtvInvalidPinError,
     AtvNotPairedError,
-    AtvPairingSession,
     AtvRemoteClient,
     AtvRemoteError,
     REMOTE_PORT,
     is_port_open,
+    probe_device_model,
 )
 from .device_dialog import DeviceDialog  # noqa: E402
 from .preferences_dialog import (  # noqa: E402
@@ -50,6 +49,8 @@ from .remote_panel import RemotePanel  # noqa: E402
 from .info_dialog import InfoDialog  # noqa: E402
 from .tv_remote_dialog import TvRemoteDialog  # noqa: E402
 from .input_device_dialog import InputDeviceDialog  # noqa: E402
+from .pin_pairing import PinPairingFlow, remote_client_name  # noqa: E402
+from .input_support import load_input_support, save_input_support  # noqa: E402
 from ..core.mpris_service import MprisService  # noqa: E402
 
 logger = logging.getLogger(__name__)
@@ -75,7 +76,11 @@ class MainWindow(Adw.ApplicationWindow):
         # Android TV Remote protocol connection (PIN pairing, no ADB). When set,
         # it is also stored in self._scrcpy so all input goes through it.
         self._remote_client: AtvRemoteClient | None = None
-        self._pairing_session: AtvPairingSession | None = None
+        self._pairing_flow: PinPairingFlow | None = None
+        # Automatic reconnection after a PIN pairing connection drops
+        self._remote_reconnect_ip: str | None = None
+        self._remote_reconnect_attempts = 0
+        self._remote_reconnect_timer: int | None = None
         # Secondary scrcpy connection for TV Input Routing
         self._tv_adb: AdbTcpClient | None = None
         self._tv_scrcpy: ScrcpyServerController | None = None
@@ -94,7 +99,8 @@ class MainWindow(Adw.ApplicationWindow):
         self._device_has_input_support: bool | None = True
         self._input_hint_shown: bool = False  # "Choose a device" hint shown for this connection
         self._input_device_dialog: InputDeviceDialog | None = None
-        self._pending_tv_remote_dialog_ip: str | None = None  # IP to open TV remote dialog for after connection
+        self._pending_tv_remote_dialog_ip: str | None = None
+        self._tv_needs_pairing: bool = False  # Input TV rejected our PIN pairing certificate  # IP to open TV remote dialog for after connection
         
         # Initialize MPRIS service for desktop media control integration
         self._mpris = MprisService(
@@ -140,6 +146,11 @@ class MainWindow(Adw.ApplicationWindow):
             on_notifications=self._on_notifications,
             on_long_press=self._on_remote_long_press,
         )
+        self._remote_panel.set_input_menu_handlers(
+            on_change=self._open_input_device_dialog,
+            on_use_connected=self._clear_input_target,
+        )
+        self._update_input_target_ui()
         
         # Track current volume for slider changes
         self._current_volume: int = 0
@@ -624,6 +635,8 @@ class MainWindow(Adw.ApplicationWindow):
             if not silent:
                 self._toast("Already connecting…")
             return
+        if not silent:
+            self._cancel_remote_reconnect()  # the user picked a device
 
         # If already connected to another device, disconnect first.
         if self._adb or self._remote_client:
@@ -682,7 +695,7 @@ class MainWindow(Adw.ApplicationWindow):
     def _connect_remote_worker(self, ip: str) -> None:
         """Connect over the Android TV Remote protocol. Runs in the connect thread."""
         GLib.idle_add(self._remote_panel.set_connection_status, "Connecting…")
-        client = AtvRemoteClient(ip, client_name=self._remote_client_name())
+        client = AtvRemoteClient(ip, client_name=remote_client_name())
         try:
             client.connect()
         except AtvNotPairedError:
@@ -690,7 +703,10 @@ class MainWindow(Adw.ApplicationWindow):
             return
         except AtvRemoteError as e:
             logger.info(f"Remote protocol connection to {ip} failed: {e}")
-            GLib.idle_add(self._on_connect_failed_ui, f"Could not connect to {ip}")
+            if self._remote_reconnect_ip == ip:
+                GLib.idle_add(self._on_remote_reconnect_failed, ip)
+            else:
+                GLib.idle_add(self._on_connect_failed_ui, f"Could not connect to {ip}")
             return
         except Exception as e:  # pragma: no cover
             logger.error(f"Remote protocol connection error: {e}")
@@ -698,13 +714,8 @@ class MainWindow(Adw.ApplicationWindow):
             return
         GLib.idle_add(self._on_remote_connect_success_ui, ip, client)
 
-    @staticmethod
-    def _remote_client_name() -> str:
-        import socket
-        host = socket.gethostname() or ""
-        return f"TV Remote ({host})" if host else "TV Remote"
-
     def _on_remote_connect_success_ui(self, ip: str, client: AtvRemoteClient) -> bool:
+        self._cancel_remote_reconnect()
         self._remote_client = client
         client.set_disconnect_handler(lambda: GLib.idle_add(self._on_remote_disconnected, client))
         client.set_state_handler(lambda: GLib.idle_add(self._on_remote_state_changed, client))
@@ -741,118 +752,66 @@ class MainWindow(Adw.ApplicationWindow):
         self._set_connected(False)
         self._mpris.set_device_connected(False)
         if ip:
+            # The TV may be briefly off the network (e.g. a box going to standby
+            # when the TV switches away from its HDMI input): keep retrying.
+            self._cancel_remote_reconnect()
+            self._remote_reconnect_ip = ip
             self._connect_ip(ip, silent=True, protocol="remote")
         return False
 
+    _REMOTE_RECONNECT_INTERVAL_S = 5
+    _REMOTE_RECONNECT_MAX_ATTEMPTS = 24  # about two minutes
+
+    def _on_remote_reconnect_failed(self, ip: str) -> bool:
+        self._connect_thread = None
+        if self._remote_reconnect_ip != ip:
+            return False
+        self._remote_reconnect_attempts += 1
+        if self._remote_reconnect_attempts >= self._REMOTE_RECONNECT_MAX_ATTEMPTS:
+            logger.warning(f"Giving up reconnecting to {ip}")
+            self._cancel_remote_reconnect()
+            self._remote_panel.set_connection_status(None)
+            self._toast(f"Lost connection to {ip}")
+            return False
+        self._remote_panel.set_connection_status("Reconnecting…")
+
+        def retry() -> bool:
+            self._remote_reconnect_timer = None
+            if self._remote_reconnect_ip == ip and not self._remote_client:
+                self._connect_ip(ip, silent=True, protocol="remote")
+            return False
+
+        self._remote_reconnect_timer = GLib.timeout_add_seconds(self._REMOTE_RECONNECT_INTERVAL_S, retry)
+        return False
+
+    def _cancel_remote_reconnect(self) -> None:
+        if self._remote_reconnect_timer is not None:
+            GLib.source_remove(self._remote_reconnect_timer)
+            self._remote_reconnect_timer = None
+        self._remote_reconnect_ip = None
+        self._remote_reconnect_attempts = 0
+
     def _start_remote_pairing(self, ip: str) -> bool:
         """Ask the TV to show a pairing code, then prompt the user for it."""
-        if self._pairing_session:
-            self._pairing_session.close()
-        session = AtvPairingSession(ip, client_name=self._remote_client_name())
-        self._pairing_session = session
-        self._remote_panel.set_connection_status("Pairing…")
+        if self._pairing_flow:
+            self._pairing_flow.cancel()
 
-        def worker() -> None:
-            try:
-                session.start()
-            except AtvRemoteError as e:
-                logger.warning(f"Pairing with {ip} failed to start: {e}")
-                GLib.idle_add(self._on_pairing_failed, session, "Could not start pairing with the TV")
-                return
-            GLib.idle_add(self._show_pairing_dialog, session)
+        def on_finished(success: bool, message: str | None) -> None:
+            if flow is self._pairing_flow:
+                self._pairing_flow = None
+            if success:
+                self._toast("Paired with TV")
+                self._connect_ip(ip, silent=True, protocol="remote")
+            elif message:
+                self._toast(message)
 
-        threading.Thread(target=worker, name="atv-pairing", daemon=True).start()
-        return False
-
-    def _show_pairing_dialog(self, session: AtvPairingSession) -> bool:
-        if session is not self._pairing_session:
-            return False
-
-        dialog = Adw.AlertDialog(
-            heading="Pair with TV",
-            body="Enter the 6-character code shown on your TV screen.",
+        flow = PinPairingFlow(
+            self, ip,
+            on_finished=on_finished,
+            on_status=self._remote_panel.set_connection_status,
         )
-        entry = Gtk.Entry(
-            max_length=6,
-            width_chars=8,
-            halign=Gtk.Align.CENTER,
-            placeholder_text="A1B2C3",
-            input_purpose=Gtk.InputPurpose.FREE_FORM,
-            input_hints=Gtk.InputHints.UPPERCASE_CHARS | Gtk.InputHints.NO_SPELLCHECK,
-        )
-        entry.add_css_class("title-2")
-        entry.set_alignment(0.5)
-        entry.set_activates_default(True)  # Enter triggers the default "pair" response
-
-        def normalized_pin() -> str:
-            return entry.get_text().strip().upper()
-
-        def on_changed(_entry: Gtk.Entry) -> None:
-            pin = normalized_pin()
-            valid = len(pin) == 6 and all(c in "0123456789ABCDEF" for c in pin)
-            dialog.set_response_enabled("pair", valid)
-
-        entry.connect("changed", on_changed)
-        dialog.set_extra_child(entry)
-
-        dialog.add_response("cancel", "Cancel")
-        dialog.add_response("pair", "Pair")
-        dialog.set_response_appearance("pair", Adw.ResponseAppearance.SUGGESTED)
-        dialog.set_response_enabled("pair", False)
-        dialog.set_default_response("pair")
-        dialog.set_close_response("cancel")
-
-        def on_response(_dialog: Adw.AlertDialog, response: str) -> None:
-            if response != "pair":
-                session.close()
-                if session is self._pairing_session:
-                    self._pairing_session = None
-                self._remote_panel.set_connection_status(None)
-                return
-            pin = normalized_pin()
-            self._remote_panel.set_connection_status("Pairing…")
-
-            def worker() -> None:
-                try:
-                    session.finish(pin)
-                except AtvInvalidPinError:
-                    GLib.idle_add(self._on_pairing_wrong_pin, session)
-                    return
-                except AtvRemoteError as e:
-                    logger.warning(f"Pairing failed: {e}")
-                    GLib.idle_add(self._on_pairing_failed, session, "Pairing failed")
-                    return
-                GLib.idle_add(self._on_pairing_succeeded, session)
-
-            threading.Thread(target=worker, name="atv-pairing-finish", daemon=True).start()
-
-        dialog.connect("response", on_response)
-        dialog.present(self)
-        entry.grab_focus()
-        return False
-
-    def _on_pairing_succeeded(self, session: AtvPairingSession) -> bool:
-        if session is self._pairing_session:
-            self._pairing_session = None
-        self._toast("Paired with TV")
-        self._connect_ip(session.host, silent=True, protocol="remote")
-        return False
-
-    def _on_pairing_wrong_pin(self, session: AtvPairingSession) -> bool:
-        session.close()
-        if session is not self._pairing_session:
-            return False
-        self._pairing_session = None
-        self._toast("Wrong code. Enter the new code shown on the TV.")
-        self._start_remote_pairing(session.host)
-        return False
-
-    def _on_pairing_failed(self, session: AtvPairingSession, message: str) -> bool:
-        session.close()
-        if session is self._pairing_session:
-            self._pairing_session = None
-        self._remote_panel.set_connection_status(None)
-        self._toast(message)
+        self._pairing_flow = flow
+        flow.start()
         return False
 
     def _on_connect_success_ui(self, ip: str, client: AdbTcpClient, device_info: DeviceInfo) -> None:
@@ -927,17 +886,8 @@ class MainWindow(Adw.ApplicationWindow):
         # Check if device supports TV Input in background
         self._check_tv_input_support_async()
         
-        # Start secondary scrcpy connection for TV Input Routing if configured
-        # Skip if TV IP is the same as connected device (no separate routing needed)
-        tv_ip = self._settings.get_string("tv-ip")
-        if tv_ip and tv_ip.strip() and tv_ip.strip() != self._connected_ip:
-            # Disable Input button until TV scrcpy connects
-            self._tv_scrcpy_required = True
-            self._tv_discovery_attempted = False  # Reset discovery flag for fresh connection attempt
-            self._remote_panel.set_input_button_sensitive(False)
-            self._start_tv_scrcpy_async(tv_ip.strip())
-        else:
-            self._tv_scrcpy_required = False
+        # Connect to the TV that the Input button controls, if one is configured
+        self._reconnect_tv()
 
     def _check_tv_input_support_async(self) -> None:
         """Check if connected device has TV Input support in background thread."""
@@ -988,35 +938,11 @@ class MainWindow(Adw.ApplicationWindow):
             return self._remote_client.device_info.model or ""
         return self._settings.get_string("last-connected-device-model")
 
-    def _input_support_keys(self) -> list[str]:
-        keys = [f"ip:{self._connected_ip}"] if self._connected_ip else []
-        model = self._connected_device_model()
-        if model:
-            keys.append(f"model:{model}")
-        return keys
-
     def _load_input_support(self) -> bool | None:
-        """Return the saved TV Input support for the connected device, or None.
-
-        Matches by IP first, then by model (the IP may have changed).
-        """
-        try:
-            known = json.loads(self._settings.get_string("tv-input-support") or "{}")
-        except Exception:
-            return None
-        for key in self._input_support_keys():
-            if isinstance(known.get(key), bool):
-                return known[key]
-        return None
+        return load_input_support(self._settings, self._connected_ip, self._connected_device_model())
 
     def _save_input_support(self, has_support: bool) -> None:
-        try:
-            known = json.loads(self._settings.get_string("tv-input-support") or "{}")
-        except Exception:
-            known = {}
-        for key in self._input_support_keys():
-            known[key] = has_support
-        self._settings.set_string("tv-input-support", json.dumps(known))
+        save_input_support(self._settings, self._connected_ip, self._connected_device_model(), has_support)
 
     def _show_input_device_hint(self) -> None:
         """After Input was sent to a device whose Input support is unknown, offer the device picker."""
@@ -1051,6 +977,7 @@ class MainWindow(Adw.ApplicationWindow):
         if self._connect_thread:
             self._toast("Still connecting…")
             return
+        self._cancel_remote_reconnect()
         # Cancel any pending volume refresh
         if self._volume_refresh_timeout_id is not None:
             GLib.source_remove(self._volume_refresh_timeout_id)
@@ -1257,6 +1184,16 @@ class MainWindow(Adw.ApplicationWindow):
             
             # If TV IP is configured and different from connected device, open TV remote dialog
             if tv_ip and tv_ip.strip() and tv_ip.strip() != self._connected_ip:
+                if self._tv_needs_pairing:
+                    self._open_input_device_dialog()
+                    return
+                if not self._tv_scrcpy or not self._tv_scrcpy.connected:
+                    # Connection dropped (or never came up): reconnect, then open the dialog
+                    if not self._tv_scrcpy_required:
+                        self._pending_tv_remote_dialog_ip = tv_ip.strip()
+                        self._tv_discovery_attempted = False
+                        self._reconnect_tv()
+                    return
                 # Open dialog - it will send Input command automatically when connected
                 self._open_tv_remote_dialog(tv_ip.strip())
                 return
@@ -1421,23 +1358,56 @@ class MainWindow(Adw.ApplicationWindow):
             self._input_device_dialog = None
         
         self._input_device_dialog = InputDeviceDialog(
-            settings=self._settings,
+            self._settings,
+            connected_ip=self._connected_ip,
+            connected_has_inputs=self._device_has_input_support if self._connected_ip else None,
             on_device_selected=self._on_input_device_selected,
+            on_use_connected=self._clear_input_target,
         )
+        dialog = self._input_device_dialog
+        dialog.connect("closed", lambda *_: self._input_device_dialog is dialog and setattr(self, "_input_device_dialog", None))
         self._input_device_dialog.present(self)
 
-    def _on_input_device_selected(self, ip: str) -> None:
-        """Called when user selects a device in the Input Device Selection dialog.
-        
-        Args:
-            ip: IP address of the selected device.
-        """
-        # Start TV scrcpy connection to selected device
-        self._tv_scrcpy_required = True
-        self._remote_panel.set_input_button_sensitive(False)
-        # Set flag to open TV remote dialog after connection
-        self._pending_tv_remote_dialog_ip = ip
-        self._start_tv_scrcpy_async(ip)
+    def _on_input_device_selected(self, ip: str, protocol: str, manufacturer: str, model: str) -> None:
+        """Called when the user picks the TV that the Input button controls."""
+        self._ip_discovery_in_progress = True  # don't let changed::tv-ip reconnect too
+        try:
+            self._settings.set_string("tv-connection-protocol", protocol)
+            self._settings.set_string("tv-device-name", manufacturer)
+            self._settings.set_string("tv-device-model", model)
+            self._settings.set_string("tv-ip", ip)
+        finally:
+            self._ip_discovery_in_progress = False
+        self._tv_device_info = None  # belonged to the previous TV
+        self._toast(f"Input button now controls {self._tv_display_name()}")
+        if self._scrcpy and self._scrcpy.connected and ip != self._connected_ip:
+            # Open the TV's input menu once connected
+            self._pending_tv_remote_dialog_ip = ip
+            self._reconnect_tv()
+
+    def _clear_input_target(self) -> None:
+        """Send the Input button to the connected device again."""
+        self._ip_discovery_in_progress = True
+        try:
+            self._settings.set_string("tv-ip", "")
+            self._settings.set_string("tv-device-name", "")
+            self._settings.set_string("tv-device-model", "")
+        finally:
+            self._ip_discovery_in_progress = False
+        self._reconnect_tv()
+        self._toast("Input button now controls the connected device")
+
+    def _tv_display_name(self) -> str:
+        info = self._tv_device_info
+        manufacturer = (info.manufacturer if info else "") or self._settings.get_string("tv-device-name")
+        model = (info.model if info else "") or self._settings.get_string("tv-device-model")
+        name = f"{manufacturer} {model}".strip()
+        return name or self._settings.get_string("tv-ip") or "the TV"
+
+    def _update_input_target_ui(self) -> None:
+        tv_ip = self._settings.get_string("tv-ip").strip()
+        routed = bool(tv_ip) and tv_ip != self._connected_ip
+        self._remote_panel.set_input_target(self._tv_display_name() if routed else None)
 
     def _paste_clipboard(self) -> None:
         """Read text from clipboard and send it to the device."""
@@ -1556,7 +1526,33 @@ class MainWindow(Adw.ApplicationWindow):
         # Get expected TV device model for verification
         expected_tv_model = self._settings.get_string("tv-device-model") or None
         
+        protocol = self._settings.get_string("tv-connection-protocol")
+
+        def remote_worker():
+            client = AtvRemoteClient(tv_ip, client_name=remote_client_name())
+            try:
+                client.connect()
+            except AtvNotPairedError:
+                logger.warning(f"TV {tv_ip} is no longer paired")
+                GLib.idle_add(self._on_tv_not_paired)
+                return
+            except AtvRemoteError as e:
+                logger.warning(f"TV remote connection failed for {tv_ip}: {e}")
+                GLib.idle_add(self._on_tv_scrcpy_failed)
+                return
+            info = client.device_info or DeviceInfo(manufacturer="", model="", version="")
+            if expected_tv_model and info.model and info.model != expected_tv_model:
+                logger.info(f"TV device model mismatch: expected '{expected_tv_model}', got '{info.model}'.")
+                client.disconnect()
+                GLib.idle_add(self._on_tv_scrcpy_failed)
+                return
+            client.set_disconnect_handler(lambda: GLib.idle_add(self._on_tv_client_lost, client))
+            GLib.idle_add(self._on_tv_scrcpy_connected, tv_ip, None, client, info)
+
         def worker():
+            if protocol == "remote":
+                remote_worker()
+                return
             try:
                 # Create ADB client for TV device
                 tv_client = AdbTcpClient(tv_ip, port=5555, timeout_s=8.0)
@@ -1582,39 +1578,41 @@ class MainWindow(Adw.ApplicationWindow):
                 tv_scrcpy = ScrcpyServerController(tv_client)
                 tv_scrcpy.connect()
                 
-                GLib.idle_add(self._on_tv_scrcpy_connected, tv_client, tv_scrcpy, tv_device_info)
+                GLib.idle_add(self._on_tv_scrcpy_connected, tv_ip, tv_client, tv_scrcpy, tv_device_info)
             except Exception as e:
                 logger.warning(f"TV scrcpy connection failed for {tv_ip}: {e}")
                 GLib.idle_add(self._on_tv_scrcpy_failed)
         
         threading.Thread(target=worker, name="tv-scrcpy-connect", daemon=True).start()
     
-    def _on_tv_scrcpy_connected(self, tv_adb: AdbTcpClient, tv_scrcpy: ScrcpyServerController, tv_device_info: DeviceInfo) -> None:
-        """Called when TV scrcpy connects successfully."""
+    def _on_tv_scrcpy_connected(
+        self,
+        tv_ip: str,
+        tv_adb: AdbTcpClient | None,
+        tv_scrcpy: ScrcpyServerController | AtvRemoteClient,
+        tv_device_info: DeviceInfo,
+    ) -> None:
+        """Called when the connection to the TV for Input routing is ready (ADB or PIN pairing)."""
         self._tv_adb = tv_adb
         self._tv_scrcpy = tv_scrcpy
         self._tv_device_info = tv_device_info
         self._tv_scrcpy_required = False  # Connection established
+        self._tv_needs_pairing = False
         # Enable Input button now that TV scrcpy is ready
         self._remote_panel.set_input_button_sensitive(True)
         # Update tooltip to show connected TV device (manufacturer + model)
-        if tv_device_info and tv_device_info.manufacturer and tv_device_info.model:
-            device_name = f"{tv_device_info.manufacturer} {tv_device_info.model}"
-        elif tv_device_info and tv_device_info.model:
-            device_name = tv_device_info.model
-        else:
-            device_name = tv_adb.host
-        self._remote_panel.set_input_button_tooltip(f"Input ({device_name})")
-        logger.info(f"TV scrcpy connected to {tv_adb.host} ({device_name}) - Input button will use fast connection")
-        
-        # Save TV device info to settings
-        if tv_device_info:
+        # Save TV device info to settings (keep what we have if the TV reports nothing)
+        if tv_device_info and tv_device_info.model:
             self._settings.set_string("tv-device-name", tv_device_info.manufacturer or "")
-            self._settings.set_string("tv-device-model", tv_device_info.model or "")
+            self._settings.set_string("tv-device-model", tv_device_info.model)
+        device_name = self._tv_display_name()
+        self._update_input_target_ui()
+        kind = "ADB" if tv_adb else "PIN pairing"
+        logger.info(f"Connected to TV {tv_ip} ({device_name}) over {kind} for the Input button")
         
         # Store TV device model info to discovered-devices for future IP discovery
         if tv_device_info and tv_device_info.model:
-            self._store_tv_device_model(tv_adb.host, tv_device_info)
+            self._store_tv_device_model(tv_ip, tv_device_info)
         
         # If we have a pending TV remote dialog to open, do it now
         if self._pending_tv_remote_dialog_ip:
@@ -1665,6 +1663,23 @@ class MainWindow(Adw.ApplicationWindow):
         logger.info(f"Stored TV device model '{device_info.model}' for IP {ip}")
 
     
+    def _on_tv_not_paired(self) -> bool:
+        """The TV forgot our pairing; the next Input press opens the picker to pair again."""
+        self._tv_scrcpy_required = False
+        self._pending_tv_remote_dialog_ip = None
+        self._remote_panel.set_input_button_sensitive(True)
+        self._remote_panel.set_input_target(self._tv_display_name(), status="needs pairing")
+        self._tv_needs_pairing = True
+        return False
+
+    def _on_tv_client_lost(self, client: AtvRemoteClient) -> bool:
+        """The PIN pairing connection to the Input TV dropped; reconnect on the next Input press."""
+        if client is not self._tv_scrcpy:
+            return False
+        logger.info("Connection to the Input TV was lost")
+        self._tv_scrcpy = None
+        return False
+
     def _on_tv_scrcpy_failed(self) -> None:
         """Called when TV scrcpy fails to connect.
         
@@ -1678,7 +1693,7 @@ class MainWindow(Adw.ApplicationWindow):
             self._tv_scrcpy_required = False
             self._pending_tv_remote_dialog_ip = None
             self._remote_panel.set_input_button_sensitive(True)
-            self._remote_panel.set_input_button_tooltip("Input (TV offline)")
+            self._remote_panel.set_input_target(self._tv_display_name(), status="not reachable")
             return
         
         self._tv_discovery_attempted = True
@@ -1686,7 +1701,7 @@ class MainWindow(Adw.ApplicationWindow):
         
         # Keep Input button disabled during discovery
         self._remote_panel.set_input_button_sensitive(False)
-        self._remote_panel.set_input_button_tooltip("Searching for TV device…")
+        self._remote_panel.set_input_target(self._tv_display_name(), status="searching…")
         
         # Start discovery in background thread
         threading.Thread(
@@ -1722,6 +1737,8 @@ class MainWindow(Adw.ApplicationWindow):
                     tv_device_model = dev.get("model")
                     break
         
+        tv_device_model = tv_device_model or self._settings.get_string("tv-device-model") or None
+        remote = self._settings.get_string("tv-connection-protocol") == "remote"
         if not tv_device_model:
             logger.warning("Cannot discover TV device - no model info stored")
             GLib.idle_add(self._on_tv_discovery_complete, None)
@@ -1735,7 +1752,7 @@ class MainWindow(Adw.ApplicationWindow):
             return
         
         # Scan for devices
-        scanner = SubnetScanner(port=5555, timeout_s=0.35, concurrency=256)
+        scanner = SubnetScanner(port=REMOTE_PORT if remote else 5555, timeout_s=0.35, concurrency=256)
         found_hosts: list[HostFound] = []
         
         def on_found(host: HostFound) -> None:
@@ -1758,6 +1775,13 @@ class MainWindow(Adw.ApplicationWindow):
         
         for host in found_hosts:
             ip = str(host.ip)
+            if remote:
+                # The pairing port's certificate names the model; no pairing needed.
+                if probe_device_model(ip) == tv_device_model:
+                    new_tv_ip = ip
+                    logger.info(f"Found TV device '{tv_device_model}' at new IP: {ip}")
+                    break
+                continue
             try:
                 client = AdbTcpClient(ip, port=5555, timeout_s=3.0)
                 if not client.is_paired_silent():
@@ -1815,14 +1839,14 @@ class MainWindow(Adw.ApplicationWindow):
             logger.info(f"TV device found at {new_tv_ip}, retrying connection...")
             # Retry TV scrcpy connection with new IP
             self._tv_scrcpy_required = True
-            self._remote_panel.set_input_button_tooltip("Connecting to TV…")
+            self._remote_panel.set_input_target(self._tv_display_name(), status="connecting…")
             self._start_tv_scrcpy_async(new_tv_ip)
         else:
             # Discovery failed - give up on TV connection
             self._tv_scrcpy_required = False
             self._pending_tv_remote_dialog_ip = None
             self._remote_panel.set_input_button_sensitive(True)
-            self._remote_panel.set_input_button_tooltip("Input")
+            self._remote_panel.set_input_target(self._tv_display_name(), status="not found")
             logger.info("TV device not found - Input button will use normal mode")
         
         return False
@@ -1832,7 +1856,12 @@ class MainWindow(Adw.ApplicationWindow):
         # Skip if this change is from IP discovery (to prevent reconnection loop)
         if self._ip_discovery_in_progress:
             return
-        
+        self._reconnect_tv()
+
+    def _reconnect_tv(self) -> None:
+        """(Re)connect to the TV that the Input button controls, per the settings."""
+        settings = self._settings
+        self._update_input_target_ui()
         # Only process if we have an active main connection
         if not self._scrcpy or not self._scrcpy.connected:
             return
@@ -1860,14 +1889,17 @@ class MainWindow(Adw.ApplicationWindow):
             # Disable Input button until TV scrcpy connects
             self._tv_scrcpy_required = True
             self._tv_discovery_attempted = False  # Reset discovery flag for fresh connection attempt
+            self._tv_needs_pairing = False
             self._remote_panel.set_input_button_sensitive(False)
+            self._remote_panel.set_input_target(self._tv_display_name(), status="connecting…")
             self._start_tv_scrcpy_async(tv_ip.strip())
-            logger.info(f"TV IP changed to {tv_ip} - reconnecting TV scrcpy")
+            logger.info(f"Connecting to Input TV {tv_ip}")
         else:
             # No TV routing needed - enable Input button
             self._tv_scrcpy_required = False
             self._remote_panel.set_input_button_sensitive(True)
-            logger.info("TV IP cleared or same as connected device - TV scrcpy disabled")
+            self._tv_needs_pairing = False
+            logger.info("Input button controls the connected device")
 
     # -------------------------------------------------------------------------
     # MPRIS Callbacks - Desktop media control integration

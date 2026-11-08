@@ -1,14 +1,20 @@
 """
 Input Device Selection Dialog.
 
-This module provides a dialog for selecting an alternative device
-that supports TV Input when the currently connected device doesn't.
+Lets the user pick the TV that the Input button controls, for setups where
+the connected device (e.g. a streaming box) has no TV inputs of its own.
+Devices are listed by name, with their TV Input support when known, and can
+be paired over ADB or with a PIN (Android TV Remote protocol).
 """
 
 from __future__ import annotations
 
 import json
+import logging
 import threading
+import time
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Callable
 
 import gi
 
@@ -17,478 +23,465 @@ gi.require_version("Adw", "1")
 
 from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
-from typing import TYPE_CHECKING  # noqa: E402
-
-from ..core.adb_client import AdbTcpClient  # noqa: E402
+from ..core.adb_client import AdbAuthRequiredError, AdbConnectError, AdbTcpClient  # noqa: E402
+from ..core.atv_remote import (  # noqa: E402
+    REMOTE_PORT,
+    AtvNotPairedError,
+    AtvRemoteClient,
+    AtvRemoteError,
+    is_port_open,
+    probe_device_model,
+)
 from ..core.network_info import get_ipv4_interface_networks  # noqa: E402
-from ..core.scanner import HostFound, ScanProgress, SubnetScanner  # noqa: E402
+from ..core.scanner import HostFound, SubnetScanner  # noqa: E402
+from .input_support import load_input_support, save_input_support  # noqa: E402
+from .pin_pairing import PinPairingFlow, remote_client_name  # noqa: E402
 
 if TYPE_CHECKING:
     from gi.repository import Gio
 
+logger = logging.getLogger(__name__)
+
+ADB_PORT = 5555
+_ADB_AUTH_WAIT_S = 60.0
+
+# on_device_selected(ip, protocol, manufacturer, model); protocol is "adb" or "remote"
+DeviceSelectedCallback = Callable[[str, str, str, str], None]
+
+
+@dataclass
+class _Device:
+    ip: str
+    ports: set[int] = field(default_factory=set)
+    manufacturer: str = ""
+    model: str = ""
+    saved_name: str = ""
+    row: Adw.ActionRow | None = None
+    button: Gtk.Button | None = None
+
+    @property
+    def name(self) -> str:
+        if self.manufacturer and self.model:
+            return f"{self.manufacturer} {self.model}"
+        return self.model or self.saved_name or "Android TV device"
+
 
 class InputDeviceDialog(Adw.Dialog):
-    """Dialog for selecting a device with TV Input support.
-    
-    When the currently connected device doesn't support TV Input (like Mi Box),
-    this dialog shows other discovered devices that the user can select
-    as the TV Input routing target.
-    """
+    """Pick the TV that receives the Input button."""
 
     def __init__(
         self,
         settings: Gio.Settings,
-        on_device_selected: callable = None,
+        *,
+        connected_ip: str | None = None,
+        connected_has_inputs: bool | None = None,
+        on_device_selected: DeviceSelectedCallback | None = None,
+        on_use_connected: Callable[[], None] | None = None,
     ) -> None:
-        """Initialize the Input Device Selection Dialog.
-        
-        Args:
-            settings: GSettings instance to load discovered devices.
-            on_device_selected: Callback when a device is selected (receives IP).
-        """
-        super().__init__(title="Select TV for Input")
-        
+        super().__init__(title="Input Device")
+
         self._settings = settings
+        self._connected_ip = connected_ip
+        self._connected_has_inputs = connected_has_inputs
         self._on_device_selected = on_device_selected
-        
-        # Pairing state tracking
-        self._pairing_in_progress = False
-        self._pairing_ip: str | None = None
-        self._pairing_timer_id: int | None = None
-        self._pairing_button: Gtk.Button | None = None
-        
-        # Scan state tracking
-        self._scan_in_progress = False
+        self._on_use_connected = on_use_connected
+        self._target_ip = settings.get_string("tv-ip").strip() or None
+
+        self._devices: dict[str, _Device] = {}
+        self._row_ips: dict[Gtk.ListBoxRow, str] = {}
+        self._busy_ip: str | None = None
+        self._adb_prompted = False
+        self._pairing_flow: PinPairingFlow | None = None
+        self._closed = threading.Event()
         self._scan_cancel: threading.Event | None = None
-        self._found_ips: set[str] = set()
-        
-        self.set_content_width(400)
-        self.set_content_height(300)
-        
+
+        self.set_content_width(440)
+        self.set_content_height(460)
+
         self._build_ui()
-        self._load_devices()
+        self._load_saved_devices()
+        self.connect("closed", self._on_closed)
+        self._start_scan()
+
+    # -- UI -----------------------------------------------------------------
 
     def _build_ui(self) -> None:
-        """Build the dialog UI."""
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        content.set_margin_top(16)
+        content.set_margin_top(12)
         content.set_margin_bottom(16)
         content.set_margin_start(16)
         content.set_margin_end(16)
-        
-        # Header label
-        header_label = Gtk.Label()
-        header_label.set_markup(
-            "<b>Select a TV with Input Support</b>\n\n"
-            "<span size='small'>The connected device doesn't have hardware TV inputs.\n"
-            "Choose a TV from the list below to route Input commands.</span>"
-        )
-        header_label.set_wrap(True)
-        header_label.set_halign(Gtk.Align.CENTER)
-        header_label.set_margin_bottom(8)
+
+        if self._connected_has_inputs is False:
+            text = ("This device has no TV inputs. Choose your TV, and the Input "
+                    "button will switch the TV's inputs from here.")
+        else:
+            text = "Choose the TV that the Input button controls."
+        header_label = Gtk.Label(label=text, wrap=True, xalign=0)
         content.append(header_label)
-        
-        # Scrolled window for device list
-        scrolled = Gtk.ScrolledWindow()
-        scrolled.set_vexpand(True)
-        scrolled.set_hexpand(True)
-        scrolled.set_min_content_height(140)
-        
-        # Device list box
-        self._device_list = Gtk.ListBox()
-        self._device_list.set_selection_mode(Gtk.SelectionMode.NONE)
+
+        scrolled = Gtk.ScrolledWindow(vexpand=True, hexpand=True)
+        scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self._device_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, valign=Gtk.Align.START)
         self._device_list.add_css_class("boxed-list")
+        self._device_list.set_sort_func(self._sort_rows)
         scrolled.set_child(self._device_list)
         content.append(scrolled)
-        
-        # Status label (for no devices message)
-        self._status_label = Gtk.Label()
+
+        status_box = Gtk.Box(spacing=8, halign=Gtk.Align.CENTER)
+        self._spinner = Adw.Spinner()
+        self._status_label = Gtk.Label(wrap=True, justify=Gtk.Justification.CENTER)
         self._status_label.add_css_class("dim-label")
-        self._status_label.set_margin_top(8)
-        self._status_label.set_visible(False)
-        content.append(self._status_label)
-        
-        # Button box
-        button_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        button_box.set_halign(Gtk.Align.END)
-        button_box.set_margin_top(8)
-        
-        cancel_btn = Gtk.Button(label="Cancel")
-        cancel_btn.connect("clicked", lambda *_: self.close())
-        button_box.append(cancel_btn)
-        
-        content.append(button_box)
-        
-        # Add a toolbar view wrapper
-        toolbar_view = Adw.ToolbarView()
+        status_box.append(self._spinner)
+        status_box.append(self._status_label)
+        content.append(status_box)
+
+        if self._target_ip and self._on_use_connected:
+            use_connected = Gtk.Button(label="Use Connected Device", halign=Gtk.Align.CENTER)
+            use_connected.add_css_class("pill")
+            use_connected.set_tooltip_text("Send the Input button to the connected device again")
+            use_connected.connect("clicked", self._on_use_connected_clicked)
+            content.append(use_connected)
+
         header = Adw.HeaderBar()
-        header.set_show_end_title_buttons(False)
-        header.set_show_start_title_buttons(False)
-        
-        # Add refresh button to header bar
-        refresh_btn = Gtk.Button()
-        refresh_btn.set_icon_name("view-refresh-symbolic")
-        refresh_btn.set_tooltip_text("Refresh device list")
-        refresh_btn.connect("clicked", self._on_refresh_clicked)
-        header.pack_end(refresh_btn)
-        
+        self._refresh_btn = Gtk.Button(icon_name="view-refresh-symbolic", tooltip_text="Search again")
+        self._refresh_btn.connect("clicked", lambda *_: self._start_scan())
+        header.pack_start(self._refresh_btn)
+
+        self._toast_overlay = Adw.ToastOverlay(child=content)
+        toolbar_view = Adw.ToolbarView()
         toolbar_view.add_top_bar(header)
-        toolbar_view.set_content(content)
-        
+        toolbar_view.set_content(self._toast_overlay)
         self.set_child(toolbar_view)
 
-    def _load_devices(self) -> None:
-        """Load discovered devices from settings."""
-        # Get discovered devices
-        devices_json = self._settings.get_string("discovered-devices")
-        devices: list[dict] = []
-        
-        try:
-            if devices_json:
-                devices = json.loads(devices_json)
-        except Exception:
-            pass
-        
-        # Get currently connected IP to exclude it
-        connected_ip = self._settings.get_string("last-connected-ip")
-        
-        # Filter to devices other than the connected one
-        other_devices = [d for d in devices if d.get("ip") != connected_ip]
-        
-        if not other_devices:
-            self._status_label.set_text("No other devices found.\nClick the refresh button to scan again.")
-            self._status_label.set_visible(True)
-            return
-        
-        # Add each device to the list
-        for device in other_devices:
-            ip = device.get("ip")
-            if ip:
-                self._add_device_row(ip)
+    def _set_status(self, text: str | None, *, busy: bool = False) -> None:
+        self._status_label.set_text(text or "")
+        self._status_label.set_visible(bool(text))
+        self._spinner.set_visible(busy)
 
-    def _add_device_row(self, ip: str) -> None:
-        """Add a device row to the list.
-        
-        Args:
-            ip: Device IP address.
-        """
+    def _sort_rows(self, a: Gtk.ListBoxRow, b: Gtk.ListBoxRow) -> int:
+        ka, kb = self._row_sort_key(a), self._row_sort_key(b)
+        return (ka > kb) - (ka < kb)
+
+    def _row_sort_key(self, row: Gtk.ListBoxRow) -> tuple:
+        dev = self._devices.get(self._row_ips.get(row, ""))
+        if not dev:
+            return (9, "")
+        support = self._support(dev)
+        rank = 0 if support is True else 1 if support is None else 2
+        return (0 if dev.ip == self._target_ip else 1, rank, dev.name.lower())
+
+    def _support(self, dev: _Device) -> bool | None:
+        return load_input_support(self._settings, dev.ip, dev.model or None)
+
+    def _ensure_row(self, dev: _Device) -> None:
+        if dev.row:
+            return
         row = Adw.ActionRow()
-        row.set_title(ip)
-        
-        # Connect button
-        connect_btn = Gtk.Button(label="Connect")
-        connect_btn.add_css_class("suggested-action")
-        connect_btn.set_valign(Gtk.Align.CENTER)
-        connect_btn.connect("clicked", lambda *_, i=ip, b=connect_btn: self._start_pairing_check(i, b))
-        row.add_suffix(connect_btn)
-        row.set_activatable_widget(connect_btn)
-        
+        self._row_ips[row] = dev.ip
+        button = Gtk.Button(label="Select", valign=Gtk.Align.CENTER)
+        button.connect("clicked", lambda *_: self._select(dev.ip))
+        row.add_suffix(button)
+        row.set_activatable_widget(button)
+        dev.row, dev.button = row, button
         self._device_list.append(row)
+        self._update_row(dev)
 
-    def _start_pairing_check(self, ip: str, btn: Gtk.Button) -> None:
-        """Start the pairing check flow for the given IP."""
-        if self._pairing_in_progress:
+    def _update_row(self, dev: _Device, status: str | None = None) -> None:
+        if not dev.row or not dev.button:
             return
+        dev.row.set_title(GLib.markup_escape_text(dev.name))
+        if status is None:
+            support = self._support(dev)
+            parts = []
+            if dev.ip == self._target_ip:
+                parts.append("Current")
+            if support is True:
+                parts.append("Has TV inputs")
+            elif support is False:
+                parts.append("No TV inputs")
+            parts.append(dev.ip)
+            status = " · ".join(parts)
+        dev.row.set_subtitle(GLib.markup_escape_text(status))
+        if dev.ip == self._target_ip:
+            dev.button.remove_css_class("suggested-action")
+        else:
+            dev.button.add_css_class("suggested-action")
+        dev.button.set_sensitive(self._busy_ip is None)
+        self._device_list.invalidate_sort()
 
-        self._pairing_in_progress = True
-        self._pairing_ip = ip
-        self._pairing_button = btn
+    def _update_all_rows(self) -> None:
+        for dev in self._devices.values():
+            self._update_row(dev)
 
-        # Change button to "Pairing" state
-        btn.set_label("Pairing")
-        btn.set_sensitive(False)
-        btn.remove_css_class("suggested-action")
-        btn.add_css_class("accent")
+    def _toast(self, text: str) -> None:
+        self._toast_overlay.add_toast(Adw.Toast(title=text, timeout=6))
 
-        # First, trigger a connection attempt to show the pairing dialog on the TV
-        def trigger_connection() -> None:
-            try:
-                client = AdbTcpClient(ip, port=5555, timeout_s=2.0)
-                client.connect()
-            except Exception:
-                # Connection will fail if not paired, that's expected
-                pass
-            # Start the pairing status checks after attempting connection
-            GLib.idle_add(self._start_pairing_timer)
+    # -- Device list --------------------------------------------------------
 
-        thread = threading.Thread(target=trigger_connection, daemon=True)
-        thread.start()
+    def _device(self, ip: str) -> _Device | None:
+        if not ip or ip == self._connected_ip:
+            return None
+        dev = self._devices.get(ip)
+        if not dev:
+            dev = _Device(ip=ip)
+            self._devices[ip] = dev
+            self._ensure_row(dev)
+        return dev
 
-    def _start_pairing_timer(self) -> None:
-        """Start the periodic pairing status timer."""
-        if not self._pairing_in_progress:
-            return
-        # Start checking pairing status every 1.5 seconds
-        self._pairing_timer_id = GLib.timeout_add(1500, self._check_pairing_status)
-        # Also do an immediate check
-        self._check_pairing_status()
-
-    def _check_pairing_status(self) -> bool:
-        """Check if the device is paired. Called periodically."""
-        if not self._pairing_in_progress or not self._pairing_ip:
-            return False  # Stop the timer
-
-        ip = self._pairing_ip
-
-        def check_paired() -> None:
-            try:
-                client = AdbTcpClient(ip, port=5555, timeout_s=2.0)
-                is_paired = client.is_paired_silent()
-            except Exception:
-                is_paired = False
-
-            GLib.idle_add(self._on_pairing_check_result, is_paired)
-
-        thread = threading.Thread(target=check_paired, daemon=True)
-        thread.start()
-
-        return True  # Continue the timer
-
-    def _on_pairing_check_result(self, is_paired: bool) -> None:
-        """Handle the result of a pairing check."""
-        if not self._pairing_in_progress:
-            return
-
-        if is_paired:
-            self._on_pairing_complete()
-
-    def _on_pairing_complete(self) -> None:
-        """Called when the device is successfully paired."""
-        if not self._pairing_button or not self._pairing_ip:
-            return
-
-        # Stop the timer
-        if self._pairing_timer_id:
-            GLib.source_remove(self._pairing_timer_id)
-            self._pairing_timer_id = None
-
-        # Update button to "Paired" state
-        self._pairing_button.set_label("Paired")
-        self._pairing_button.remove_css_class("accent")
-        self._pairing_button.add_css_class("success")
-
-        # Fetch device info and update discovered-devices
-        ip = self._pairing_ip
-        self._fetch_device_info_after_pairing(ip)
-
-        # Select this device
-        self._reset_pairing_state()
-        self._on_device_select(ip)
-
-    def _fetch_device_info_after_pairing(self, ip: str) -> None:
-        """Fetch device info after successful pairing and update discovered-devices."""
-        def fetch_info() -> None:
-            try:
-                client = AdbTcpClient(ip, port=5555, timeout_s=3.0)
-                client.connect()
-                info = client.get_device_info()
-                client.disconnect()
-                
-                device_name = f"{info.manufacturer} {info.model}"
-                
-                # Update discovered-devices in settings
-                GLib.idle_add(
-                    self._update_discovered_device,
-                    ip,
-                    info.model,
-                    info.version,
-                    device_name
-                )
-            except Exception:
-                pass
-
-        thread = threading.Thread(target=fetch_info, daemon=True)
-        thread.start()
-
-    def _update_discovered_device(self, ip: str, model: str, version: str, device_name: str) -> None:
-        """Update a device in discovered-devices settings."""
-        import json
-        
-        devices_json = self._settings.get_string("discovered-devices")
-        devices: list[dict] = []
-        
+    def _load_saved_devices(self) -> None:
         try:
-            if devices_json:
-                devices = json.loads(devices_json)
+            saved = json.loads(self._settings.get_string("discovered-devices") or "[]")
         except Exception:
-            pass
-        
-        # Find and update the device
-        found = False
-        for device in devices:
-            if device.get("ip") == ip:
-                device["model"] = model
-                device["version"] = version
-                device["device_name"] = device_name
-                found = True
-                break
-        
-        # If device not found, add it
-        if not found:
-            devices.append({
-                "ip": ip,
-                "latency_ms": 0.0,
-                "model": model,
-                "version": version,
-                "device_name": device_name
-            })
-        
-        # Save back to settings
-        self._settings.set_string("discovered-devices", json.dumps(devices))
+            saved = []
+        for entry in saved:
+            dev = self._device(entry.get("ip") or "")
+            if not dev:
+                continue
+            dev.model = entry.get("model") or dev.model
+            dev.saved_name = entry.get("device_name") or ""
+            dev.ports.update(entry.get("ports") or [])
+            self._update_row(dev)
+        if self._target_ip:
+            dev = self._device(self._target_ip)
+            if dev:
+                dev.manufacturer = dev.manufacturer or self._settings.get_string("tv-device-name")
+                dev.model = dev.model or self._settings.get_string("tv-device-model")
+                self._update_row(dev)
 
-    def _reset_pairing_state(self) -> None:
-        """Reset the pairing state to allow new pairing attempts."""
-        if self._pairing_timer_id:
-            GLib.source_remove(self._pairing_timer_id)
-            self._pairing_timer_id = None
-
-        if self._pairing_button:
-            self._pairing_button.set_label("Connect")
-            self._pairing_button.set_sensitive(True)
-            self._pairing_button.remove_css_class("accent")
-            self._pairing_button.remove_css_class("success")
-            self._pairing_button.add_css_class("suggested-action")
-
-        self._pairing_in_progress = False
-        self._pairing_ip = None
-        self._pairing_button = None
-
-    def _on_device_select(self, ip: str) -> None:
-        """Handle device selection.
-        
-        Args:
-            ip: Selected device IP address.
-        """
-        # Save selected IP as tv-ip
-        self._settings.set_string("tv-ip", ip)
-        
-        # Call callback if provided
-        if self._on_device_selected:
-            self._on_device_selected(ip)
-        
-        self.close()
-
-    def _on_refresh_clicked(self, _btn: Gtk.Button) -> None:
-        """Handle refresh button click - start network scan for devices."""
-        if self._scan_in_progress:
-            # Cancel current scan
-            if self._scan_cancel:
-                self._scan_cancel.set()
+    def _start_scan(self) -> None:
+        if self._scan_cancel:
             return
-        
-        # Clear existing device list
-        while child := self._device_list.get_first_child():
-            self._device_list.remove(child)
-        self._found_ips.clear()
-        
-        # Hide status label during scan
-        self._status_label.set_visible(False)
-        
-        # Get networks to scan
         nets = [n.network for n in get_ipv4_interface_networks(limit_to_slash24_if_broader=True)]
         if not nets:
-            self._status_label.set_text("No private IPv4 networks found to scan.")
-            self._status_label.set_visible(True)
+            self._set_status("No local network found.")
             return
-        
-        # Start scan
-        self._scan_in_progress = True
-        self._scan_cancel = threading.Event()
-        scanner = SubnetScanner(port=5555, timeout_s=0.35, concurrency=256)
-        
-        # Get currently connected IP to exclude
-        connected_ip = self._settings.get_string("last-connected-ip")
-        
+        cancel = threading.Event()
+        self._scan_cancel = cancel
+        self._refresh_btn.set_sensitive(False)
+        self._set_status("Searching for devices…", busy=True)
+        scanner = SubnetScanner(ports=(ADB_PORT, REMOTE_PORT), timeout_s=0.35, concurrency=256)
+        seen: set[str] = set()
+
         def on_found(found: HostFound) -> None:
             ip = str(found.ip)
-            # Skip the currently connected device
-            if ip == connected_ip:
-                return
-            GLib.idle_add(self._on_scan_found, ip, found.latency_ms)
-        
+            GLib.idle_add(self._on_scan_found, ip, found.port)
+            if ip not in seen:
+                seen.add(ip)
+                # Give the other port a moment to be found too, then identify the device.
+                threading.Timer(1.0, self._identify, args=(ip,)).start()
+
         def run() -> None:
             try:
-                scanner.scan(nets, cancel_event=self._scan_cancel, on_found=on_found)
+                scanner.scan(nets, cancel_event=cancel, on_found=on_found)
             finally:
                 GLib.idle_add(self._on_scan_finished)
-        
-        thread = threading.Thread(target=run, name="input-dialog-scan", daemon=True)
-        thread.start()
-        
-        # Show scanning status
-        self._status_label.set_text("Scanning for devices...")
-        self._status_label.set_visible(True)
 
-    def _on_scan_found(self, ip: str, latency_ms: float) -> None:
-        """Handle a device found during scan."""
-        if ip in self._found_ips:
-            return
-        self._found_ips.add(ip)
-        
-        # Hide "scanning" message once we find something
-        self._status_label.set_visible(False)
-        
-        # Add to UI
-        self._add_device_row(ip)
-        
-        # Check pairing and fetch device info in background
-        self._check_and_fetch_device_info(ip)
+        threading.Thread(target=run, name="input-dialog-scan", daemon=True).start()
 
-    def _on_scan_finished(self) -> None:
-        """Handle scan completion."""
-        self._scan_in_progress = False
+    def _on_scan_found(self, ip: str, port: int) -> bool:
+        dev = self._device(ip)
+        if dev:
+            dev.ports.add(port)
+        return False
+
+    def _on_scan_finished(self) -> bool:
         self._scan_cancel = None
-        
-        if len(self._found_ips) == 0:
-            self._status_label.set_text("No other devices found.\nClick the refresh button to scan again.")
-            self._status_label.set_visible(True)
+        self._refresh_btn.set_sensitive(True)
+        if self._busy_ip:
+            return False
+        if self._devices:
+            self._set_status(None)
+        else:
+            self._set_status("No other devices found.\nMake sure the TV is on and on the same network.")
+        return False
 
-    def _check_and_fetch_device_info(self, ip: str) -> None:
-        """Check if device is paired and fetch device info in background thread."""
-        def check_and_fetch() -> None:
+    def _identify(self, ip: str) -> None:
+        """Worker: find the device's name (and Input support over ADB) without pairing."""
+        if self._closed.is_set() or ip == self._connected_ip:
+            return
+        dev = self._devices.get(ip)
+        ports = set(dev.ports) if dev else set()
+        manufacturer, model = "", ""
+        if REMOTE_PORT in ports:
+            model = probe_device_model(ip) or ""
+        if ADB_PORT in ports:
             try:
-                client = AdbTcpClient(ip, port=5555, timeout_s=2.0)
-                is_paired = client.is_paired_silent()
-                
-                if is_paired:
-                    # Device is paired, try to connect and get device info
-                    try:
-                        client.connect()
-                        info = client.get_device_info()
-                        client.disconnect()
-                        
-                        device_name = f"{info.manufacturer} {info.model}"
-                        
-                        # Update UI with device info
-                        GLib.idle_add(self._update_device_row_info, ip, device_name, info.version)
-                        
-                        # Update discovered-devices in settings
-                        GLib.idle_add(
-                            self._update_discovered_device,
-                            ip,
-                            info.model,
-                            info.version,
-                            device_name
-                        )
-                    except Exception:
-                        pass
-            except Exception:
-                pass
+                client = AdbTcpClient(ip, port=ADB_PORT, timeout_s=2.0)
+                if client.is_paired_silent():
+                    client.connect()
+                    info = client.get_device_info()
+                    manufacturer, model = info.manufacturer or "", info.model or model
+                    has_inputs = client.has_tv_input_support()
+                    client.disconnect()
+                    GLib.idle_add(save_input_support, self._settings, ip, model or None, has_inputs)
+            except Exception as e:
+                logger.debug(f"Could not identify {ip} over ADB: {e}")
+        if model:
+            GLib.idle_add(self._on_identified, ip, manufacturer, model)
 
-        thread = threading.Thread(target=check_and_fetch, daemon=True)
-        thread.start()
+    def _on_identified(self, ip: str, manufacturer: str, model: str) -> bool:
+        dev = self._devices.get(ip)
+        if dev:
+            dev.manufacturer = manufacturer or dev.manufacturer
+            dev.model = model
+            if self._busy_ip != ip:
+                self._update_row(dev)
+            self._device_list.invalidate_sort()
+        return False
 
-    def _update_device_row_info(self, ip: str, device_name: str, version: str | None) -> None:
-        """Update a device row with fetched device information."""
-        # Find the row by iterating through the list
-        child = self._device_list.get_first_child()
-        while child:
-            if isinstance(child, Adw.ActionRow) and child.get_title() == ip:
-                # Update title to device name
-                child.set_title(device_name)
-                if version:
-                    child.set_subtitle(f"{ip} • Android {version}")
-                else:
-                    child.set_subtitle(ip)
-                break
-            child = child.get_next_sibling()
+    # -- Selection ----------------------------------------------------------
+
+    def _select(self, ip: str) -> None:
+        if self._busy_ip:
+            return
+        dev = self._devices.get(ip)
+        if not dev:
+            return
+        self._busy_ip = ip
+        logger.info(f"Input device picker: selecting {ip}")
+        self._update_all_rows()
+        self._update_row(dev, "Connecting…")
+        threading.Thread(target=self._select_worker, args=(ip,), name="input-device-select", daemon=True).start()
+
+    def _select_worker(self, ip: str) -> None:
+        adb_open = is_port_open(ip, ADB_PORT)
+        remote_open = is_port_open(ip, REMOTE_PORT)
+        if adb_open:
+            result = self._try_adb(ip)
+            if result:
+                GLib.idle_add(self._on_selected, ip, "adb", *result)
+                return
+            if self._closed.is_set():
+                return
+            if self._adb_prompted:
+                GLib.idle_add(self._on_select_failed, ip, "The connection wasn't allowed on the TV.")
+                return
+        if remote_open:
+            self._try_remote(ip)
+            return
+        if not adb_open:
+            GLib.idle_add(self._on_select_failed, ip, "The device isn't reachable. Is it turned on?")
+        else:
+            GLib.idle_add(self._on_select_failed, ip, "The connection wasn't allowed on the TV.")
+
+    def _try_adb(self, ip: str) -> tuple[str, str] | None:
+        """Worker: connect over ADB, waiting for the user to allow it on the TV."""
+        deadline = time.monotonic() + _ADB_AUTH_WAIT_S
+        asked = False
+        self._adb_prompted = False
+        while not self._closed.is_set():
+            client = AdbTcpClient(ip, port=ADB_PORT, timeout_s=3.0)
+            try:
+                # Connecting shows the "Allow USB debugging?" prompt on the TV, so do it
+                # once; afterwards poll silently until the user has allowed it.
+                if asked and not client.is_paired_silent():
+                    raise AdbAuthRequiredError("not allowed yet")
+                client.connect()
+            except (AdbAuthRequiredError, AdbConnectError) as e:
+                # While the TV shows the "Allow USB debugging?" prompt, the
+                # handshake either fails auth or simply times out.
+                if isinstance(e, AdbConnectError) and "timed out" not in str(e):
+                    logger.info(f"ADB connection to {ip} failed: {e}")
+                    return None
+                if not asked:
+                    asked = self._adb_prompted = True
+                    GLib.idle_add(self._set_row_status, ip, "Allow the connection on the TV…")
+                if time.monotonic() > deadline:
+                    return None
+                time.sleep(1.5)
+                continue
+            except Exception as e:
+                logger.info(f"ADB connection to {ip} failed: {e}")
+                return None
+            try:
+                info = client.get_device_info()
+                has_inputs = client.has_tv_input_support()
+                GLib.idle_add(save_input_support, self._settings, ip, info.model or None, has_inputs)
+                return info.manufacturer or "", info.model or ""
+            except Exception as e:
+                logger.info(f"Could not read device info from {ip}: {e}")
+                return "", ""
+            finally:
+                client.disconnect()
+        return None
+
+    def _try_remote(self, ip: str) -> None:
+        """Worker: connect over the remote protocol, pairing with a PIN if needed."""
+        client = AtvRemoteClient(ip, client_name=remote_client_name())
+        try:
+            client.connect()
+        except AtvNotPairedError:
+            GLib.idle_add(self._start_pairing, ip)
+            return
+        except AtvRemoteError as e:
+            logger.info(f"Remote connection to {ip} failed: {e}")
+            GLib.idle_add(self._on_select_failed, ip, "Could not connect to the TV.")
+            return
+        info = client.device_info
+        client.disconnect()
+        GLib.idle_add(
+            self._on_selected, ip, "remote",
+            (info.manufacturer if info else "") or "", (info.model if info else "") or "",
+        )
+
+    def _start_pairing(self, ip: str) -> bool:
+        if self._closed.is_set():
+            return False
+        dev = self._devices.get(ip)
+
+        def on_finished(success: bool, message: str | None) -> None:
+            self._pairing_flow = None
+            if success:
+                self._set_row_status(ip, "Connecting…")
+                threading.Thread(target=self._try_remote, args=(ip,), daemon=True).start()
+            else:
+                self._on_select_failed(ip, message)
+
+        self._pairing_flow = PinPairingFlow(
+            self, ip,
+            on_finished=on_finished,
+            on_status=lambda text: self._set_row_status(ip, text) if text else None,
+            device_name=dev.name if dev else None,
+        )
+        self._pairing_flow.start()
+        return False
+
+    def _set_row_status(self, ip: str, text: str) -> bool:
+        dev = self._devices.get(ip)
+        if dev and self._busy_ip == ip:
+            self._update_row(dev, text)
+        return False
+
+    def _on_selected(self, ip: str, protocol: str, manufacturer: str, model: str) -> bool:
+        if self._closed.is_set():
+            return False
+        dev = self._devices.get(ip)
+        if dev and not model:
+            manufacturer, model = dev.manufacturer, dev.model
+        self._busy_ip = None
+        logger.info(f"Input device picker: {ip} selected over {protocol} ({manufacturer} {model})")
+        if self._on_device_selected:
+            self._on_device_selected(ip, protocol, manufacturer, model)
+        self.close()
+        return False
+
+    def _on_select_failed(self, ip: str, message: str | None) -> bool:
+        logger.info(f"Input device picker: selecting {ip} failed: {message}")
+        self._busy_ip = None
+        self._update_all_rows()
+        if message:
+            self._toast(message)
+        return False
+
+    def _on_use_connected_clicked(self, *_args) -> None:
+        if self._on_use_connected:
+            self._on_use_connected()
+        self.close()
+
+    def _on_closed(self, *_args) -> None:
+        self._closed.set()
+        if self._scan_cancel:
+            self._scan_cancel.set()
+        if self._pairing_flow:
+            self._pairing_flow.cancel()

@@ -43,6 +43,11 @@
       <summary>TV IP address for Input button routing</summary>
       <description>IP address of the TV device. When configured, Input button commands will be sent to this TV instead of the connected device (useful for devices like Mi Box that don't support Input button).</description>
     </key>
+    <key name="tv-connection-protocol" type="s">
+      <default>'adb'</default>
+      <summary>How to connect to the Input TV</summary>
+      <description>'adb' (ADB over TCP) or 'remote' (Android TV Remote protocol with PIN pairing) for the TV set in tv-ip.</description>
+    </key>
     <key name="last-connected-device-name" type="s">
       <default>''</default>
       <summary>Last connected device name</summary>

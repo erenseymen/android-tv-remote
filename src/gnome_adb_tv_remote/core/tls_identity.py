@@ -14,6 +14,7 @@ from __future__ import annotations
 import base64
 import datetime
 import os
+import threading
 import secrets
 from dataclasses import dataclass
 from pathlib import Path
@@ -176,6 +177,33 @@ def rsa_public_numbers_from_cert(cert_der: bytes) -> tuple[int, int]:
     return int.from_bytes(n_bytes, "big"), int.from_bytes(e_bytes, "big")
 
 
+def subject_attributes_from_cert(cert_der: bytes) -> dict[str, str]:
+    """Return the certificate subject as {dotted OID: value}."""
+    _, cert, _ = _read_tlv(cert_der, 0)
+    _, tbs, _ = _read_tlv(cert, 0)
+    fields = _children(tbs)
+    if fields and fields[0][0] == 0xA0:
+        fields = fields[1:]
+    _, subject = fields[4]
+    out: dict[str, str] = {}
+    for _set_tag, rdn in _children(subject):
+        for _seq_tag, attr in _children(rdn):
+            (_, oid_bytes), (_, value) = _children(attr)[:2]
+            out[_decode_oid(oid_bytes)] = value.decode("utf-8", errors="replace")
+    return out
+
+
+def _decode_oid(data: bytes) -> str:
+    parts = [data[0] // 40, data[0] % 40]
+    value = 0
+    for byte in data[1:]:
+        value = value << 7 | (byte & 0x7F)
+        if not byte & 0x80:
+            parts.append(value)
+            value = 0
+    return ".".join(str(p) for p in parts)
+
+
 def rsa_public_numbers_from_pem(cert_pem: bytes) -> tuple[int, int]:
     body = b"".join(
         line for line in cert_pem.splitlines() if line and not line.startswith(b"-----")
@@ -198,9 +226,16 @@ def ensure_tls_identity(app_dir_name: str = "android-tv-remote") -> TlsIdentityP
     Key generation takes a few seconds in pure Python; call from a worker thread.
     """
     paths = get_tls_identity_paths(app_dir_name)
-    if paths.cert.exists() and paths.key.exists():
-        return paths
+    with _identity_lock:  # several workers may ask at once; generate only one key
+        if not (paths.cert.exists() and paths.key.exists()):
+            _create_identity(paths)
+    return paths
 
+
+_identity_lock = threading.Lock()
+
+
+def _create_identity(paths: TlsIdentityPaths) -> None:
     paths.cert.parent.mkdir(parents=True, exist_ok=True)
     pub, priv = rsa.newkeys(2048)
     cert_der = _build_self_signed_cert(pub, priv, "TV Remote")
@@ -214,4 +249,3 @@ def ensure_tls_identity(app_dir_name: str = "android-tv-remote") -> TlsIdentityP
         pass
     os.replace(tmp_key, paths.key)
     paths.cert.write_bytes(_pem("CERTIFICATE", cert_der))
-    return paths

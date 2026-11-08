@@ -234,6 +234,11 @@ class RemotePanel(Gtk.Box):
         
         # Cache for shortcuts to persist them when tooltips are updated dynamically
         self._cached_shortcuts: dict[str, str] = {}
+        # Input button routing state (see set_input_target)
+        self._input_target: str | None = None
+        self._input_target_status: str | None = None
+        self._input_dimmed = False
+        self._input_actions: Gio.SimpleActionGroup | None = None
         
         # Notifications button (special handler)
         self._notifications_button: Gtk.Button | None = None
@@ -273,6 +278,7 @@ class RemotePanel(Gtk.Box):
         # Row 5: Subtitles, Input, Notifications - all support long-press
         self._add_key_button_with_long_press("Subtitles", "KEYCODE_CAPTIONS", 0, 5, icon_name="media-view-subtitles-symbolic")
         self._add_key_button_with_long_press("Input", "KEYCODE_TV_INPUT", 1, 5, icon_name="video-display-symbolic")
+        self._setup_input_context_menu()
         self._add_notifications_button(2, 5, icon_name="preferences-system-notifications-symbolic")
 
         # Keyboard input area - keystrokes are sent directly to Android TV
@@ -423,6 +429,8 @@ class RemotePanel(Gtk.Box):
                 self._mute_button.set_tooltip_text(f"Mute: {mute_shortcut}")
             else:
                 self._mute_button.set_tooltip_text("Mute")
+
+        self._refresh_input_tooltip()
         
         # Update volume slider tooltip
         if self._volume_slider:
@@ -1182,42 +1190,95 @@ class RemotePanel(Gtk.Box):
             btn.set_sensitive(sensitive)
 
     def set_input_button_dimmed(self, dimmed: bool) -> None:
-        """Set the Input button to dimmed state (visible but indicates limited support).
-        
-        When dimmed, the button remains clickable but appears faded to indicate
-        that the connected device doesn't natively support Input switching.
-        Clicking it will show alternative device options.
-        
-        Args:
-            dimmed: If True, make the button appear faded.
+        """Fade the Input button when the connected device has no TV inputs.
+
+        The button stays clickable; clicking it offers to choose a TV instead.
         """
-        btn = self._keycode_buttons.get("KEYCODE_TV_INPUT")
+        self._input_dimmed = dimmed
         btn = self._keycode_buttons.get("KEYCODE_TV_INPUT")
         if btn:
-            tooltip_text = "Input (Select a device with TV inputs)" if dimmed else "Input"
-            shortcut = self._cached_shortcuts.get("tv-input")
-            if shortcut:
-                tooltip_text += f": {shortcut}"
-            
-            if dimmed:
+            if dimmed and not self._input_target:
                 btn.add_css_class("input-button-dimmed")
             else:
                 btn.remove_css_class("input-button-dimmed")
-            
-            btn.set_tooltip_text(tooltip_text)
+        self._refresh_input_tooltip()
 
-    def set_input_button_tooltip(self, tooltip: str) -> None:
-        """Set custom tooltip for the Input button.
-        
+    def set_input_target(self, name: str | None, *, status: str | None = None) -> None:
+        """Show which device the Input button controls.
+
         Args:
-            tooltip: The tooltip text to display.
+            name: Display name of the TV, or None when Input goes to the connected device.
+            status: Optional connection state, e.g. "connecting…" or "needs pairing".
         """
+        self._input_target = name
+        self._input_target_status = status if name else None
+        if self._input_actions:
+            action = self._input_actions.lookup_action("use-connected")
+            if action:
+                action.set_enabled(bool(name))
+        self.set_input_button_dimmed(self._input_dimmed)
+
+    def set_input_menu_handlers(self, *, on_change=None, on_use_connected=None) -> None:
+        """Handlers for the Input button's right-click menu."""
+        self._on_input_change = on_change
+        self._on_input_use_connected = on_use_connected
+
+    def _setup_input_context_menu(self) -> None:
         btn = self._keycode_buttons.get("KEYCODE_TV_INPUT")
-        if btn:
-            shortcut = self._cached_shortcuts.get("tv-input")
-            if shortcut:
-                tooltip += f": {shortcut}"
-            btn.set_tooltip_text(tooltip)
+        if not btn:
+            return
+        self._on_input_change = None
+        self._on_input_use_connected = None
+
+        group = Gio.SimpleActionGroup()
+        change = Gio.SimpleAction.new("change", None)
+        change.connect("activate", lambda *_: self._on_input_change and self._on_input_change())
+        group.add_action(change)
+        use_connected = Gio.SimpleAction.new("use-connected", None)
+        use_connected.connect("activate", lambda *_: self._on_input_use_connected and self._on_input_use_connected())
+        use_connected.set_enabled(False)
+        group.add_action(use_connected)
+        btn.insert_action_group("input", group)
+        self._input_actions = group
+
+        menu = Gio.Menu()
+        menu.append("Choose Input Device…", "input.change")
+        menu.append("Use Connected Device", "input.use-connected")
+        popover = Gtk.PopoverMenu.new_from_model(menu)
+        popover.set_parent(btn)
+        popover.set_has_arrow(True)
+
+        def show_menu(*_args) -> None:
+            popover.popup()
+
+        right_click = Gtk.GestureClick(button=Gdk.BUTTON_SECONDARY)
+        right_click.connect("pressed", lambda gesture, *_: (gesture.set_state(Gtk.EventSequenceState.CLAIMED), show_menu()))
+        btn.add_controller(right_click)
+        # Keyboard users: the Menu key / Shift+F10 opens the same menu
+        shortcut = Gtk.ShortcutController()
+        shortcut.add_shortcut(Gtk.Shortcut.new(
+            Gtk.ShortcutTrigger.parse_string("Menu|<Shift>F10"),
+            Gtk.CallbackAction.new(lambda *_: (show_menu(), True)[1]),
+        ))
+        btn.add_controller(shortcut)
+
+    def _refresh_input_tooltip(self) -> None:
+        btn = self._keycode_buttons.get("KEYCODE_TV_INPUT")
+        if not btn:
+            return
+        if self._input_target:
+            text = f"Input → {self._input_target}"
+            if self._input_target_status:
+                text += f" ({self._input_target_status})"
+        elif self._input_dimmed:
+            text = "Input (this device has no TV inputs)"
+        else:
+            text = "Input"
+        shortcut = self._cached_shortcuts.get("tv-input")
+        if shortcut:
+            text += f": {shortcut}"
+        text += "\nRight-click to choose the device"
+        btn.set_tooltip_text(text)
 
     def update_now_playing(
         self,
