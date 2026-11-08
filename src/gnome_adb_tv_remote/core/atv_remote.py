@@ -40,7 +40,7 @@ REMOTE_PORT = 6466
 PAIRING_PORT = 6467
 
 # Keycodes accepted by the remote service are Android KeyEvent codes.
-KEYCODES = {**AKEYCODE_MAP, "KEYCODE_NOTIFICATION": 83}
+KEYCODES = dict(AKEYCODE_MAP)
 
 # RemoteDirection
 _DIRECTION_START_LONG = 1
@@ -571,4 +571,22 @@ class AtvRemoteClient:
         )))
 
     def expand_notification_panel(self) -> None:
-        self.send_keycode("KEYCODE_NOTIFICATION")
+        """Open the notification/quick settings panel.
+
+        The TV ignores KEYCODE_NOTIFICATION, but a long Home press opens the
+        panel. Non-blocking: the key-up is scheduled on the I/O loop.
+        """
+        loop = self._loop
+        if not self._connected or not loop or loop.is_closed():
+            return
+        down = field(_R_KEY_INJECT, message(field(1, KEYCODES["KEYCODE_HOME"]), field(2, _DIRECTION_START_LONG)))
+        up = field(_R_KEY_INJECT, message(field(1, KEYCODES["KEYCODE_HOME"]), field(2, _DIRECTION_END_LONG)))
+
+        def press() -> None:
+            self._write(down)
+            loop.call_later(0.6, self._write, up)
+
+        try:
+            loop.call_soon_threadsafe(press)
+        except RuntimeError:
+            pass  # loop shut down meanwhile

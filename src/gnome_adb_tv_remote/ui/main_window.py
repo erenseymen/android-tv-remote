@@ -89,7 +89,10 @@ class MainWindow(Adw.ApplicationWindow):
         self._tv_scrcpy_required: bool = False  # True when TV scrcpy is needed but not yet connected
         self._ip_discovery_in_progress: bool = False  # Flag to prevent reconnect loop during IP discovery
         self._tv_discovery_attempted: bool = False  # Flag to prevent retrying TV discovery infinitely
-        self._device_has_input_support: bool = True  # Whether connected device has native TV Input support
+        # Whether the connected device has native TV Input support.
+        # None = unknown (PIN pairing mode with no earlier ADB result for this device).
+        self._device_has_input_support: bool | None = True
+        self._input_hint_shown: bool = False  # "Choose a device" hint shown for this connection
         self._input_device_dialog: InputDeviceDialog | None = None
         self._pending_tv_remote_dialog_ip: str | None = None  # IP to open TV remote dialog for after connection
         
@@ -913,7 +916,10 @@ class MainWindow(Adw.ApplicationWindow):
             if self._adb:
                 self._start_mpris_media_polling()
         self._remote_panel.set_connection_status(None)  # Hide status on success
-        logger.info("scrcpy-server connected - low-latency input enabled (no window)")
+        if scrcpy is self._remote_client:
+            logger.info("Input ready via Android TV Remote protocol (PIN pairing)")
+        else:
+            logger.info("Input ready via scrcpy-server (ADB)")
         
         # Fetch initial volume level
         self._update_volume_slider()
@@ -935,14 +941,18 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _check_tv_input_support_async(self) -> None:
         """Check if connected device has TV Input support in background thread."""
+        self._input_hint_shown = False
         adb = self._adb
         if not adb:
+            # PIN pairing mode can't query the device; use a result saved
+            # from an earlier ADB connection, if any.
+            self._on_tv_input_support_checked(self._load_input_support())
             return
         
         def worker():
             try:
                 has_support = adb.has_tv_input_support()
-                GLib.idle_add(self._on_tv_input_support_checked, has_support)
+                GLib.idle_add(self._on_tv_input_support_checked, has_support, True)
             except Exception as e:
                 logger.debug(f"Failed to check TV Input support: {e}")
                 # Assume supported if check fails
@@ -950,18 +960,21 @@ class MainWindow(Adw.ApplicationWindow):
         
         threading.Thread(target=worker, name="tv-input-check", daemon=True).start()
 
-    def _on_tv_input_support_checked(self, has_support: bool) -> bool:
+    def _on_tv_input_support_checked(self, has_support: bool | None, remember: bool = False) -> bool:
         """Called when TV Input support check completes.
         
         Args:
-            has_support: Whether the device has native TV Input support.
+            has_support: Whether the device has native TV Input support (None = unknown).
+            remember: Save the result for later PIN pairing connections.
             
         Returns:
             False for GLib.idle_add compatibility.
         """
         self._device_has_input_support = has_support
+        if remember and has_support is not None:
+            self._save_input_support(has_support)
         
-        if not has_support:
+        if has_support is False:
             # Device doesn't support Input - dim the button
             self._remote_panel.set_input_button_dimmed(True)
             logger.info("Connected device doesn't support TV Input - button dimmed")
@@ -969,6 +982,51 @@ class MainWindow(Adw.ApplicationWindow):
             self._remote_panel.set_input_button_dimmed(False)
         
         return False
+
+    def _connected_device_model(self) -> str:
+        if self._remote_client and self._remote_client.device_info:
+            return self._remote_client.device_info.model or ""
+        return self._settings.get_string("last-connected-device-model")
+
+    def _input_support_keys(self) -> list[str]:
+        keys = [f"ip:{self._connected_ip}"] if self._connected_ip else []
+        model = self._connected_device_model()
+        if model:
+            keys.append(f"model:{model}")
+        return keys
+
+    def _load_input_support(self) -> bool | None:
+        """Return the saved TV Input support for the connected device, or None.
+
+        Matches by IP first, then by model (the IP may have changed).
+        """
+        try:
+            known = json.loads(self._settings.get_string("tv-input-support") or "{}")
+        except Exception:
+            return None
+        for key in self._input_support_keys():
+            if isinstance(known.get(key), bool):
+                return known[key]
+        return None
+
+    def _save_input_support(self, has_support: bool) -> None:
+        try:
+            known = json.loads(self._settings.get_string("tv-input-support") or "{}")
+        except Exception:
+            known = {}
+        for key in self._input_support_keys():
+            known[key] = has_support
+        self._settings.set_string("tv-input-support", json.dumps(known))
+
+    def _show_input_device_hint(self) -> None:
+        """After Input was sent to a device whose Input support is unknown, offer the device picker."""
+        if self._input_hint_shown:
+            return
+        self._input_hint_shown = True
+        toast = Adw.Toast(title="Nothing happened? Choose a device with TV inputs.", timeout=6)
+        toast.set_button_label("Choose…")
+        toast.connect("button-clicked", lambda *_: self._open_input_device_dialog())
+        self._toast_overlay.add_toast(toast)
 
     def _on_scrcpy_unavailable(self) -> None:
         """Called when scrcpy is not available."""
@@ -1193,7 +1251,7 @@ class MainWindow(Adw.ApplicationWindow):
             tv_ip = self._settings.get_string("tv-ip")
             
             # If device doesn't support Input and no TV IP configured, show device selection dialog
-            if not self._device_has_input_support and (not tv_ip or not tv_ip.strip() or tv_ip.strip() == self._connected_ip):
+            if self._device_has_input_support is False and (not tv_ip or not tv_ip.strip() or tv_ip.strip() == self._connected_ip):
                 self._open_input_device_dialog()
                 return
             
@@ -1215,6 +1273,9 @@ class MainWindow(Adw.ApplicationWindow):
 
         try:
             scrcpy.send_keycode(keycode)
+
+            if keycode == "KEYCODE_TV_INPUT" and self._device_has_input_support is None:
+                self._show_input_device_hint()
 
             # Optimistically update Play/Pause state in UI and MPRIS
             if keycode == "KEYCODE_MEDIA_PLAY_PAUSE":

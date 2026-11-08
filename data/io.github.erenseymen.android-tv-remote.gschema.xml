@@ -11,6 +11,11 @@
       <summary>Protocol of the last connection</summary>
       <description>How the last device was connected: 'adb' (ADB over TCP, port 5555) or 'remote' (Android TV Remote protocol with PIN pairing, port 6466).</description>
     </key>
+    <key name="tv-input-support" type="s">
+      <default>'{}'</default>
+      <summary>Known TV Input support per device</summary>
+      <description>JSON object mapping "ip:ADDRESS" and "model:NAME" to whether the device has native TV Input support, as detected over ADB. Used in PIN pairing mode, where it can't be detected.</description>
+    </key>
     <key name="discovered-devices" type="s">
       <default>''</default>
       <summary>Discovered devices from last scan</summary>
