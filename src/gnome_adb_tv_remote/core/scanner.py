@@ -35,10 +35,11 @@ class SubnetScanner:
         self,
         *,
         port: int = 5555,
+        ports: tuple[int, ...] | None = None,
         timeout_s: float = 0.35,
         concurrency: int = 256,
     ) -> None:
-        self._port = port
+        self._ports = tuple(ports) if ports else (port,)
         self._timeout_s = timeout_s
         self._concurrency = max(1, int(concurrency))
 
@@ -68,18 +69,20 @@ class SubnetScanner:
         total = len(hosts)
         scanned = 0
 
-        def probe(ip: ipaddress.IPv4Address) -> HostFound | None:
-            if cancel_event and cancel_event.is_set():
-                return None
-
-            t0 = time.monotonic()
-            try:
-                with socket.create_connection((str(ip), self._port), timeout=self._timeout_s):
-                    pass
-                latency_ms = (time.monotonic() - t0) * 1000.0
-                return HostFound(ip=ip, port=self._port, latency_ms=latency_ms)
-            except (TimeoutError, socket.timeout, OSError):
-                return None
+        def probe(ip: ipaddress.IPv4Address) -> list[HostFound]:
+            found: list[HostFound] = []
+            for port in self._ports:
+                if cancel_event and cancel_event.is_set():
+                    break
+                t0 = time.monotonic()
+                try:
+                    with socket.create_connection((str(ip), port), timeout=self._timeout_s):
+                        pass
+                    latency_ms = (time.monotonic() - t0) * 1000.0
+                    found.append(HostFound(ip=ip, port=port, latency_ms=latency_ms))
+                except (TimeoutError, socket.timeout, OSError):
+                    continue
+            return found
 
         ex = ThreadPoolExecutor(max_workers=self._concurrency)
         try:
@@ -95,8 +98,9 @@ class SubnetScanner:
                 if on_progress:
                     on_progress(ScanProgress(scanned=scanned, total=total))
 
-                if res and on_found:
-                    on_found(res)
+                if on_found:
+                    for host in res:
+                        on_found(host)
                 
         finally:
             # Normal completion: wait for worker threads to finish cleanly.

@@ -2,7 +2,7 @@
 <component type="desktop-application">
   <id>io.github.erenseymen.android-tv-remote</id>
   <name>TV Remote</name>
-  <summary>Control an Android TV over the network via ADB</summary>
+  <summary>Control an Android TV over the network</summary>
   
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
@@ -15,12 +15,13 @@
     <p>
       TV Remote is a modern GNOME application that lets you control your Android TV 
       from your Linux desktop. It discovers Android TV devices on your local network, 
-      connects via ADB (Android Debug Bridge), and provides an intuitive remote control 
-      interface.
+      pairs with them using a PIN shown on the TV (or connects via ADB), and provides 
+      an intuitive remote control interface.
     </p>
     <p>Features:</p>
     <ul>
       <li>Automatic network scanning to discover Android TV devices</li>
+      <li>PIN pairing without developer options, like Google's TV remote app</li>
       <li>Low-latency input (35-70ms) using scrcpy-server technology</li>
       <li>Full D-pad navigation, volume controls, and media buttons</li>
       <li>Keyboard shortcuts for all remote functions</li>
@@ -29,9 +30,9 @@
       <li>Native GNOME/Libadwaita design following HIG</li>
     </ul>
     <p>
-      Setup: Enable Developer options and USB/Wireless debugging on your TV, 
-      ensure ADB over network is enabled on port 5555, and accept the authorization 
-      prompt on first connection.
+      Setup: Scan for your TV, click Connect and enter the code shown on the TV. 
+      Optionally, enable ADB over network (port 5555) for now-playing info and 
+      device details.
     </p>
   </description>
   

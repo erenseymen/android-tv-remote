@@ -458,8 +458,13 @@ class RemotePanel(Gtk.Box):
 
     def update_device_info(self, info: DeviceInfo | None = None, ip: str | None = None) -> None:
         if info and ip:
-            self._title.set_title(GLib.markup_escape_text(f"{info.manufacturer} {info.model}"))
-            self._title.set_subtitle(GLib.markup_escape_text(f"Connected to {ip} (Android {info.version})"))
+            name = f"{info.manufacturer} {info.model}".strip() or "Android TV"
+            self._title.set_title(GLib.markup_escape_text(name))
+            if info.version:
+                subtitle = f"Connected to {ip} (Android {info.version})"
+            else:
+                subtitle = f"Connected to {ip}"
+            self._title.set_subtitle(GLib.markup_escape_text(subtitle))
         else:
             self._title.set_title("Remote")
             self._title.set_subtitle("Connect to a device to enable controls")

@@ -6,6 +6,11 @@
       <summary>Last successfully connected IP address</summary>
       <description>The IP address of the last device that was successfully connected to. This will be used as the default value when the app opens.</description>
     </key>
+    <key name="last-connection-protocol" type="s">
+      <default>'adb'</default>
+      <summary>Protocol of the last connection</summary>
+      <description>How the last device was connected: 'adb' (ADB over TCP, port 5555) or 'remote' (Android TV Remote protocol with PIN pairing, port 6466).</description>
+    </key>
     <key name="discovered-devices" type="s">
       <default>''</default>
       <summary>Discovered devices from last scan</summary>

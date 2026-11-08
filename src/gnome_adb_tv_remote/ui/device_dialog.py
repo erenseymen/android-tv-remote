@@ -26,6 +26,9 @@ from gi.repository import Adw, Gdk, GLib, Gtk  # noqa: E402
 from ..core.network_info import get_ipv4_interface_networks  # noqa: E402
 from ..core.scanner import HostFound, ScanProgress, SubnetScanner  # noqa: E402
 from ..core.adb_client import AdbTcpClient  # noqa: E402
+from ..core.atv_remote import REMOTE_PORT, is_port_open  # noqa: E402
+
+ADB_PORT = 5555
 
 if TYPE_CHECKING:
     from .main_window import MainWindow
@@ -36,7 +39,8 @@ class DeviceDialog(Adw.Window):
     
     Provides:
     - Manual IP address entry for direct connection
-    - Network scanning to discover devices with ADB enabled
+    - Network scanning to discover devices with ADB enabled or with the
+      Android TV Remote service (PIN pairing, no developer options needed)
     - Persistence of discovered devices across app sessions
     - Device info display (model, Android version, latency)
     """
@@ -56,6 +60,8 @@ class DeviceDialog(Adw.Window):
         self._found_ips: set[str] = set()
         self._discovered_devices: list[dict[str, str | float | None]] = []
         self._device_rows: dict[str, Adw.ActionRow] = {}
+        # Open ports per device IP: 5555 (ADB) and/or 6466 (Android TV Remote)
+        self._device_ports: dict[str, set[int]] = {}
         
         # Pairing state tracking
         self._pairing_in_progress = False
@@ -106,8 +112,10 @@ class DeviceDialog(Adw.Window):
                 model = device.get("model")
                 version = device.get("version")
                 device_name = device.get("device_name")
+                ports = device.get("ports") or [ADB_PORT]
                 if ip:
-                    self._on_scan_found_ui(ip, latency, save=False, model=model, version=version, device_name=device_name)
+                    for port in ports:
+                        self._on_scan_found_ui(ip, latency, save=False, model=model, version=version, device_name=device_name, port=port)
         except Exception:
             pass
 
@@ -189,7 +197,34 @@ class DeviceDialog(Adw.Window):
             self._parent._toast("Invalid IP address")
             return
 
-        self._start_pairing_check(ip, self._ip_entry_button)
+        # Pick the protocol: ADB if port 5555 is open, else PIN pairing if the
+        # Android TV Remote service answers, else fall back to the ADB flow.
+        btn = self._ip_entry_button
+        btn.set_sensitive(False)
+
+        def probe() -> None:
+            if is_port_open(ip, ADB_PORT):
+                protocol = "adb"
+            elif is_port_open(ip, REMOTE_PORT):
+                protocol = "remote"
+            else:
+                protocol = "adb"
+            GLib.idle_add(on_probed, protocol)
+
+        def on_probed(protocol: str) -> bool:
+            btn.set_sensitive(True)
+            if protocol == "remote":
+                self._connect_remote(ip)
+            else:
+                self._start_pairing_check(ip, btn)
+            return False
+
+        threading.Thread(target=probe, daemon=True).start()
+
+    def _connect_remote(self, ip: str) -> None:
+        """Connect with the Android TV Remote protocol (pairs with a PIN if needed)."""
+        self.close()
+        self._parent._connect_ip(ip, silent=False, protocol="remote")
 
     def _on_scan_clicked(self, *_args) -> None:
         if self._scan_in_progress:
@@ -204,6 +239,7 @@ class DeviceDialog(Adw.Window):
         self._found_ips.clear()
         self._discovered_devices.clear()
         self._device_rows.clear()
+        self._device_ports.clear()
         self._save_discovered_devices()
 
         nets = [n.network for n in get_ipv4_interface_networks(limit_to_slash24_if_broader=True)]
@@ -213,16 +249,17 @@ class DeviceDialog(Adw.Window):
             return
 
         self._scan_cancel = threading.Event()
-        scanner = SubnetScanner(port=5555, timeout_s=0.35, concurrency=256)
+        scanner = SubnetScanner(ports=(ADB_PORT, REMOTE_PORT), timeout_s=0.35, concurrency=256)
 
         def on_progress(p: ScanProgress) -> None:
             GLib.idle_add(self._on_scan_progress_ui, p.scanned, p.total)
 
         def on_found(found: HostFound) -> None:
             # First add the device to UI with basic info
-            GLib.idle_add(self._on_scan_found_ui, str(found.ip), found.latency_ms)
-            # Then check pairing status and fetch device info in background
-            self._check_and_fetch_device_info(str(found.ip), found.latency_ms)
+            GLib.idle_add(self._on_scan_found_ui, str(found.ip), found.latency_ms, True, None, None, None, found.port)
+            if found.port == ADB_PORT:
+                # Then check pairing status and fetch device info in background
+                self._check_and_fetch_device_info(str(found.ip), found.latency_ms)
 
         def run() -> None:
             try:
@@ -252,13 +289,25 @@ class DeviceDialog(Adw.Window):
         self._scan_progress.set_fraction(frac)
         self._scan_progress.set_text(f"Scanning {scanned}/{total}")
 
-    def _on_scan_found_ui(self, ip: str, latency_ms: float, save: bool = True, model: str | None = None, version: str | None = None, device_name: str | None = None) -> None:
+    def _on_scan_found_ui(self, ip: str, latency_ms: float, save: bool = True, model: str | None = None, version: str | None = None, device_name: str | None = None, port: int = ADB_PORT) -> None:
+        ports = self._device_ports.setdefault(ip, set())
+        ports.add(port)
         if ip in self._found_ips:
+            # Already listed (found on the other port): just record the port.
+            for device in self._discovered_devices:
+                if device.get("ip") == ip:
+                    device["ports"] = sorted(ports)
+                    break
+            if save:
+                self._save_discovered_devices()
+            row = self._device_rows.get(ip)
+            if row and port == ADB_PORT and not device_name and not model:
+                row.set_subtitle(GLib.markup_escape_text(f"Port 5555 open ({latency_ms:.0f} ms)"))
             return
         self._found_ips.add(ip)
 
         if save:
-            device_data: dict[str, str | float | None] = {"ip": ip, "latency_ms": latency_ms}
+            device_data: dict[str, str | float | list[int] | None] = {"ip": ip, "latency_ms": latency_ms, "ports": sorted(ports)}
             if model:
                 device_data["model"] = model
             if version:
@@ -273,7 +322,10 @@ class DeviceDialog(Adw.Window):
         title = device_name if device_name else ip
         
         # Build subtitle based on available info
-        subtitle = f"Port 5555 open ({latency_ms:.0f} ms)"
+        if port == ADB_PORT:
+            subtitle = f"Port 5555 open ({latency_ms:.0f} ms)"
+        else:
+            subtitle = f"PIN pairing ({latency_ms:.0f} ms)"
         if device_name and version:
             subtitle = f"{ip} • Android {version} • {latency_ms:.0f} ms"
         elif device_name:
@@ -397,7 +449,11 @@ class DeviceDialog(Adw.Window):
 
 
     def _connect_from_row(self, ip: str, btn: Gtk.Button) -> None:
-        self._start_pairing_check(ip, btn)
+        ports = self._device_ports.get(ip) or {ADB_PORT}
+        if ADB_PORT in ports:
+            self._start_pairing_check(ip, btn)
+        else:
+            self._connect_remote(ip)
 
     def _start_pairing_check(self, ip: str, btn: Gtk.Button) -> None:
         """Start the pairing check flow for the given IP."""

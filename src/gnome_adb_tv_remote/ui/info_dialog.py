@@ -64,10 +64,26 @@ class InfoDialog(Adw.Window):
         content.set_margin_start(24)
         content.set_margin_end(24)
 
-        # Instructions Section
+        # Quick setup: PIN pairing (no developer options needed)
+        pin_group = Adw.PreferencesGroup(
+            title="Quick Setup (PIN Pairing)",
+            description="Works with most Android TV and Google TV devices without developer options."
+        )
+        pin_steps = [
+            ("1. Same Network", "Make sure your TV and this computer are on the same network."),
+            ("2. Connect", "Open 'Manage devices', scan the network and click Connect on your TV."),
+            ("3. Enter the Code", "Type the 6-character code shown on the TV screen. Pairing is only needed once."),
+        ]
+        for step_title, step_desc in pin_steps:
+            row = Adw.ActionRow(title=step_title, subtitle=step_desc)
+            row.set_subtitle_lines(0)
+            pin_group.add(row)
+        content.append(pin_group)
+
+        # Advanced setup: ADB (more features)
         instructions_group = Adw.PreferencesGroup(
-            title="Android TV Preparation",
-            description="Follow these steps on your TV to enable remote control access."
+            title="Advanced Setup (ADB)",
+            description="Optional. Adds now-playing info, device details and low-latency input via scrcpy. Used automatically when port 5555 is open."
         )
         
         setup_steps = [

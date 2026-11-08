@@ -1,6 +1,6 @@
 # TV Remote
 
-A GTK-based remote control for Android TV devices, powered by [scrcpy](https://github.com/Genymobile/scrcpy) and ADB. Features low-latency input, keyboard shortcuts, and an intuitive interface.
+A GTK-based remote control for Android TV devices. Pair with a PIN like Google's own remote app, or connect over ADB with [scrcpy](https://github.com/Genymobile/scrcpy) for extra features. Features low-latency input, keyboard shortcuts, and an intuitive interface.
 
 ![License](https://img.shields.io/badge/license-GPL--3.0-blue.svg) ![Platform](https://img.shields.io/badge/platform-Linux-green.svg) ![GTK](https://img.shields.io/badge/GTK-4.0-orange.svg)
 
@@ -66,6 +66,20 @@ flatpak run io.github.erenseymen.android-tv-remote
 
 ## Setup
 
+### Quick setup: PIN pairing
+
+Works with most Android TV and Google TV devices, no developer options needed.
+
+1. Make sure the TV and your computer are on the same network.
+2. Open **Manage devices**, scan the network and click **Connect** on your TV.
+3. Type the 6-character code shown on the TV. Pairing is only needed once.
+
+This uses the Android TV Remote protocol (ports 6466/6467). The Apps button, now-playing info and Android version display need ADB.
+
+### Advanced setup: ADB
+
+Adds now-playing info, device details and scrcpy-based input. Used automatically when port 5555 is open.
+
 1. Enable **Developer options** and **USB/Wireless debugging** on your TV.
 2. Ensure ADB over network is enabled on **port 5555**.
 3. Accept the authorization prompt on your TV during first connection.
@@ -92,6 +106,9 @@ android-tv-remote/
 ├── src/gnome_adb_tv_remote/     # Main Application Package
 │   ├── core/                  # Engine & Domain Logic
 │   │   ├── adb_client.py         # Pure-Python ADB client, media & status parsing
+│   │   ├── atv_remote.py         # Android TV Remote protocol v2 (PIN pairing + remote)
+│   │   ├── tls_identity.py       # Self-signed TLS client certificate for PIN pairing
+│   │   ├── protobuf_lite.py      # Minimal protobuf wire-format encoder/decoder
 │   │   ├── scanner.py            # High-concurrency network discovery engine
 │   │   ├── scrcpy_controller.py  # Low-latency scrcpy-server protocol handler
 │   │   ├── mpris_service.py      # Linux Media Player (MPRIS) D-Bus integration
