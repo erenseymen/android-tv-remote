@@ -23,8 +23,8 @@ This project uses several third-party software components. Their licenses are li
 ## Bundled Components and Tools
 
 ### [scrcpy-server](https://github.com/Genymobile/scrcpy)
-- **License:** GNU General Public License v3.0
-- **Copyright:** Copyright (C) 2018-2024 Genymobile
+- **License:** Apache License 2.0
+- **Copyright:** Copyright (C) 2018 Genymobile, Copyright (C) 2018-2024 Romain Vimont
 - **Note:** The `scrcpy-server` binary is downloaded and bundled during the Flatpak build process to provide low-latency input injection.
 
 ---
