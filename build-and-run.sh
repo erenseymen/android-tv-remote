@@ -22,7 +22,7 @@ if [[ ! -f "${MANIFEST}" ]]; then
 fi
 
 echo "==> Building Flatpak (${APP_ID})"
-flatpak-builder --user --install --force-clean "${BUILD_DIR}" "${MANIFEST}"
+flatpak-builder --install --force-clean "${BUILD_DIR}" "${MANIFEST}"
 
 echo "==> Running (${APP_ID})"
 exec flatpak run "${APP_ID}" "$@"
