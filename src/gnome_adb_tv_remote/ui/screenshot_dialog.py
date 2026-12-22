@@ -106,7 +106,8 @@ class ScreenshotDialog(Adw.Dialog):
         self._toasts.add_toast(Adw.Toast(title=text))
 
     def _on_copy(self, *_args) -> None:
-        self.get_clipboard().set_content(Gdk.ContentProvider.new_for_value(self._texture))
+        # Not the texture: GTK offers no image formats to other apps for its Python type (Gdk.MemoryTexture)
+        self.get_clipboard().set_content(Gdk.ContentProvider.new_for_bytes("image/png", self._png))
         self._toast("Copied to the clipboard")
 
     def _on_save(self, *_args) -> None:
