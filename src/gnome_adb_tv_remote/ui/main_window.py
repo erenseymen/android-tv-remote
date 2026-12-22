@@ -609,6 +609,19 @@ class MainWindow(Adw.ApplicationWindow):
                 except Exception:
                     pass
                 self._remote_client = None
+        if self._device_dialog:
+            self._device_dialog.refresh_current_connection()
+
+    @property
+    def connection_protocol(self) -> str | None:
+        """How the current device is connected: "adb", "remote" (PIN pairing) or None."""
+        if not self._connected_ip:
+            return None
+        if self._remote_client:
+            return "remote"
+        if self._adb:
+            return "adb"
+        return None
 
     def _on_connect_ip_action(self, _action: Gio.SimpleAction, parameter: GLib.Variant) -> None:
         """Handler for the connect_ip action."""
@@ -638,8 +651,10 @@ class MainWindow(Adw.ApplicationWindow):
         if not silent:
             self._cancel_remote_reconnect()  # the user picked a device
 
-        # If already connected to another device, disconnect first.
+        # If already connected (to another device, or to this one over the
+        # other protocol), disconnect first.
         if self._adb or self._remote_client:
+            self._stop_mpris_media_polling()
             if self._adb:
                 try:
                     self._adb.disconnect()
@@ -722,7 +737,7 @@ class MainWindow(Adw.ApplicationWindow):
 
         device_info = client.device_info or DeviceInfo(manufacturer="", model="Android TV", version="")
         self._set_connected(True, ip=ip)
-        self._remote_panel.update_device_info(device_info, ip)
+        self._remote_panel.update_device_info(device_info, ip, protocol="remote")
         self._save_last_device(ip, device_info)
         self._settings.set_string("last-connection-protocol", "remote")
         if not self._connect_silent:
@@ -817,7 +832,7 @@ class MainWindow(Adw.ApplicationWindow):
     def _on_connect_success_ui(self, ip: str, client: AdbTcpClient, device_info: DeviceInfo) -> None:
         self._adb = client
         self._set_connected(True, ip=ip)
-        self._remote_panel.update_device_info(device_info, ip)
+        self._remote_panel.update_device_info(device_info, ip, protocol="adb")
         self._save_last_device(ip, device_info)
         self._settings.set_string("last-connection-protocol", "adb")
         if not self._connect_silent:
@@ -1997,18 +2012,21 @@ class MainWindow(Adw.ApplicationWindow):
         
         Returns True to continue polling, False to stop.
         """
-        if not self._adb or not self._adb.connected:
+        adb = self._adb
+        if not adb or not adb.connected:
             self._stop_mpris_media_polling()
             return False
         
         def worker():
             try:
-                media_info = self._adb.get_media_session_info()
+                media_info = adb.get_media_session_info()
                 GLib.idle_add(self._on_media_info_fetched, media_info)
             except Exception as e:
                 logger.debug(f"Failed to fetch media info: {e}")
-                # Connection likely lost - trigger reconnection on main thread
-                GLib.idle_add(self._handle_connection_drop)
+                # Connection likely lost - trigger reconnection on main thread,
+                # unless this client was already replaced (e.g. protocol switch)
+                if adb is self._adb:
+                    GLib.idle_add(self._handle_connection_drop)
         
         threading.Thread(target=worker, daemon=True).start()
         return True  # Continue polling

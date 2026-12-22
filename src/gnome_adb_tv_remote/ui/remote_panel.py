@@ -464,7 +464,7 @@ class RemotePanel(Gtk.Box):
             self._status_spinner.stop()
             self._status_box.set_visible(False)
 
-    def update_device_info(self, info: DeviceInfo | None = None, ip: str | None = None) -> None:
+    def update_device_info(self, info: DeviceInfo | None = None, ip: str | None = None, *, protocol: str | None = None) -> None:
         if info and ip:
             name = f"{info.manufacturer} {info.model}".strip() or "Android TV"
             self._title.set_title(GLib.markup_escape_text(name))
@@ -472,6 +472,10 @@ class RemotePanel(Gtk.Box):
                 subtitle = f"Connected to {ip} (Android {info.version})"
             else:
                 subtitle = f"Connected to {ip}"
+            if protocol == "adb":
+                subtitle += " via ADB"
+            elif protocol == "remote":
+                subtitle += " via PIN pairing"
             self._title.set_subtitle(GLib.markup_escape_text(subtitle))
         else:
             self._title.set_title("Remote")

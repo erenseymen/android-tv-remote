@@ -83,7 +83,7 @@ class InfoDialog(Adw.Window):
         # Advanced setup: ADB (more features)
         instructions_group = Adw.PreferencesGroup(
             title="Advanced Setup (ADB)",
-            description="Optional. Adds now-playing info, device details and low-latency input via scrcpy. Used automatically when port 5555 is open."
+            description="Optional. Adds now-playing info, device details and low-latency input via scrcpy. Used automatically when port 5555 is open. Switch between ADB and PIN pairing any time in 'Manage devices'."
         )
         
         setup_steps = [
