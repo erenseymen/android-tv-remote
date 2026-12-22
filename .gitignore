@@ -23,3 +23,6 @@ venv/
 # Flatpak / build outputs
 build-dir/
 .flatpak-builder/
+
+# Claude Code (personal)
+.claude.local.md
