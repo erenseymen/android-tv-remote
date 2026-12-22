@@ -161,6 +161,7 @@ class MprisService:
         self._track_artist: str | None = None
         self._track_album: str | None = None
         self._position_us: int = 0  # Position in microseconds (MPRIS uses microseconds)
+        self._position_updated_us: int = 0  # GLib monotonic time of the last position update
         
     @property
     def connected(self) -> bool:
@@ -277,6 +278,9 @@ class MprisService:
             return
             
         if self._playback_status != status:
+            # Freeze the extrapolated position at the moment the state changes
+            self._position_us = self._current_position_us()
+            self._position_updated_us = GLib.get_monotonic_time()
             self._playback_status = status
             self._emit_properties_changed("org.mpris.MediaPlayer2.Player", {
                 "PlaybackStatus": GLib.Variant("s", status),
@@ -325,10 +329,10 @@ class MprisService:
             changed = True
         
         # Convert milliseconds to microseconds for MPRIS
-        new_position_us = position_ms * 1000
-        if new_position_us != self._position_us:
-            self._position_us = new_position_us
-            # Position doesn't trigger PropertiesChanged signal per MPRIS spec
+        # Position doesn't trigger PropertiesChanged signal per MPRIS spec;
+        # clients read it on demand and _current_position_us() extrapolates it.
+        self._position_us = max(0, position_ms) * 1000
+        self._position_updated_us = GLib.get_monotonic_time()
         
         # Update playback status if provided
         if playback_status and playback_status in ("Playing", "Paused", "Stopped"):
@@ -517,7 +521,7 @@ class MprisService:
             elif property_name == "Volume":
                 return GLib.Variant("d", self._volume)
             elif property_name == "Position":
-                return GLib.Variant("x", 0)
+                return GLib.Variant("x", self._current_position_us())
             elif property_name == "MinimumRate":
                 return GLib.Variant("d", 1.0)
             elif property_name == "MaximumRate":
@@ -537,6 +541,15 @@ class MprisService:
         
         return None
     
+    def _current_position_us(self) -> int:
+        """Last known position, advanced by the time elapsed while playing."""
+        if self._playback_status == "Stopped":
+            return 0
+        position = self._position_us
+        if self._playback_status == "Playing" and self._position_updated_us:
+            position += GLib.get_monotonic_time() - self._position_updated_us
+        return position
+
     def _get_all_properties(self, interface_name: str) -> dict:
         """Get all properties for an interface."""
         props = {}
@@ -545,7 +558,7 @@ class MprisService:
             for prop in ["CanQuit", "CanRaise", "HasTrackList", "Identity", 
                          "DesktopEntry", "SupportedUriSchemes", "SupportedMimeTypes"]:
                 value = self._get_property(interface_name, prop)
-                if value:
+                if value is not None:
                     props[prop] = value
                     
         elif interface_name == "org.mpris.MediaPlayer2.Player":
@@ -554,7 +567,7 @@ class MprisService:
                          "CanGoNext", "CanGoPrevious", "CanPlay", "CanPause", 
                          "CanSeek", "CanControl"]:
                 value = self._get_property(interface_name, prop)
-                if value:
+                if value is not None:
                     props[prop] = value
         
         return props

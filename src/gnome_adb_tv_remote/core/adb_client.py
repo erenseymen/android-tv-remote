@@ -63,6 +63,158 @@ class MediaInfo:
     duration_ms: int  # Total duration in milliseconds (0 if unknown)
 
 
+# Session header inside "Sessions Stack", e.g.
+#   "    starboard com.google.android.youtube.tv/starboard (userId=0)"
+_SESSION_HEADER_RE = re.compile(r"^\s+\S.*?\s([A-Za-z][\w.]*)/\S+ \(userId=\d+\)\s*$")
+# PlaybackState state: "state=3" (Android <= 12) or "state=PLAYING(3)" (newer)
+_PLAYBACK_STATE_RE = re.compile(r"PlaybackState \{state=(?:[A-Z_]+\()?(\d+)")
+_MEDIA_BUTTON_SESSION_RE = re.compile(r"Media button session is ([A-Za-z][\w.]*)/")
+
+# PlaybackState codes
+_STATE_PAUSED = 2
+_STATE_PLAYING = 3
+_STATE_FAST_FORWARDING = 4
+_STATE_REWINDING = 5
+_STATE_BUFFERING = 6
+_PLAYING_LIKE_STATES = {
+    _STATE_PLAYING, _STATE_FAST_FORWARDING, _STATE_REWINDING, _STATE_BUFFERING,
+}
+
+
+def _clean_field(value: str | None) -> str | None:
+    if value is None:
+        return None
+    value = value.strip()
+    if not value or value.lower() == "null":
+        return None
+    return value
+
+
+def _parse_description(description: str) -> tuple[str | None, str | None, str | None]:
+    """Split a MediaDescription string into (title, subtitle, description).
+
+    MediaDescription.toString() joins the three fields with ", ". Titles often
+    contain commas themselves, so split from the right.
+    """
+    parts = description.rsplit(", ", 2)
+    if len(parts) < 3:
+        parts += [None] * (3 - len(parts))
+    return _clean_field(parts[0]), _clean_field(parts[1]), _clean_field(parts[2])
+
+
+def parse_media_session_dump(dump: str, now_ms: int | None = None) -> MediaInfo | None:
+    """Parse ``dumpsys media_session`` output into a MediaInfo.
+
+    The dump lists every session; each one is parsed on its own so that an
+    inactive session further down the stack (e.g. Bluetooth in an error state)
+    can't overwrite the values of the one actually playing.
+
+    Args:
+        dump: Output of ``dumpsys media_session``.
+        now_ms: Device uptime (elapsedRealtime) in ms. When given, the position
+            of a playing session is advanced by the time since its last update.
+
+    Returns:
+        MediaInfo for the best active session that is playing or paused,
+        or None.
+    """
+    sessions: list[dict] = []
+    current: dict | None = None
+    media_button_pkg: str | None = None
+
+    for raw_line in dump.split("\n"):
+        line = raw_line.strip()
+
+        mb_match = _MEDIA_BUTTON_SESSION_RE.search(line)
+        if mb_match:
+            media_button_pkg = mb_match.group(1)
+            continue
+
+        header = _SESSION_HEADER_RE.match(raw_line)
+        if header and "Media button session" not in raw_line:
+            current = {
+                "package": header.group(1),
+                "active": False,
+                "state": None,
+                "position": 0,
+                "speed": 1.0,
+                "updated": None,
+                "description": None,
+            }
+            sessions.append(current)
+            continue
+
+        if current is None:
+            continue
+        # Sections after the session stack are not indented like session fields
+        if raw_line and not raw_line.startswith("      "):
+            current = None
+            continue
+
+        if line.startswith("package="):
+            current["package"] = line.split("=", 1)[1].strip() or current["package"]
+        elif line.startswith("active="):
+            current["active"] = line.split("=", 1)[1].strip() == "true"
+        elif line.startswith("state=PlaybackState"):
+            state_match = _PLAYBACK_STATE_RE.search(line)
+            if state_match:
+                current["state"] = int(state_match.group(1))
+            pos_match = re.search(r"[{ ]position=(-?\d+)", line)
+            if pos_match:
+                current["position"] = max(0, int(pos_match.group(1)))
+            speed_match = re.search(r"speed=(-?[\d.]+)", line)
+            if speed_match:
+                try:
+                    current["speed"] = float(speed_match.group(1))
+                except ValueError:
+                    pass
+            upd_match = re.search(r"updated=(\d+)", line)
+            if upd_match:
+                current["updated"] = int(upd_match.group(1))
+        elif line.startswith("metadata:") and "description=" in line:
+            current["description"] = line.split("description=", 1)[1]
+
+    candidates = [
+        s for s in sessions
+        if s["active"] and (s["state"] in _PLAYING_LIKE_STATES or s["state"] == _STATE_PAUSED)
+    ]
+    if not candidates:
+        return None
+
+    def rank(s: dict) -> tuple[int, int, int]:
+        playing = 1 if s["state"] in _PLAYING_LIKE_STATES else 0
+        is_media_button = 1 if s["package"] == media_button_pkg else 0
+        has_metadata = 1 if s["description"] else 0
+        return (playing, is_media_button, has_metadata)
+
+    # max() keeps the first of equal ranks, i.e. the topmost in the stack
+    best = max(candidates, key=rank)
+
+    title = artist = album = None
+    if best["description"]:
+        title, artist, album = _parse_description(best["description"])
+
+    position_ms = best["position"]
+    if (
+        now_ms is not None
+        and best["updated"] is not None
+        and best["state"] in _PLAYING_LIKE_STATES
+        and now_ms > best["updated"]
+    ):
+        position_ms += int((now_ms - best["updated"]) * best["speed"])
+        position_ms = max(0, position_ms)
+
+    return MediaInfo(
+        title=title,
+        artist=artist,
+        album=album,
+        package_name=best["package"],
+        playback_state="Playing" if best["state"] in _PLAYING_LIKE_STATES else "Paused",
+        position_ms=position_ms,
+        duration_ms=0,
+    )
+
+
 class AdbTcpClient:
     def __init__(self, host: str, *, port: int = 5555, timeout_s: float = 8.0) -> None:
         self._host = host
@@ -264,95 +416,22 @@ class AdbTcpClient:
     def get_media_session_info(self) -> MediaInfo | None:
         """Get information about the currently playing media.
 
-        Parses dumpsys media_session to extract playback state and metadata.
+        Parses ``dumpsys media_session`` to extract playback state and metadata.
+        ``/proc/uptime`` is read in the same call so the reported position can
+        be advanced to "now" (the dump gives the position at the last update).
 
         Returns:
-            MediaInfo if media is playing, None if no active session.
+            MediaInfo if media is playing or paused, None if no active session.
         """
-        result = self.shell("dumpsys media_session")
-        
-        # Initialize values
-        package_name: str | None = None
-        playback_state = "Stopped"
-        position_ms = 0
-        duration_ms = 0
-        title: str | None = None
-        artist: str | None = None
-        album: str | None = None
-        active_session = False
-        
-        for line in result.stdout.split('\n'):
-            line = line.strip()
-            
-            # Find active session package
-            # Format: starboard com.google.android.youtube.tv/starboard (userId=0)
-            if 'active=true' in line:
-                active_session = True
-            
-            # Package name is on the session line
-            if '/starboard' in line or ('package=' in line):
-                # Try to extract package from "package=com.xxx"
-                pkg_match = re.search(r'package=([^\s]+)', line)
-                if pkg_match:
-                    package_name = pkg_match.group(1)
-                else:
-                    # Try format: com.package.name/activityName
-                    pkg_match = re.search(r'\s([a-z][a-z0-9_.]+)/', line)
-                    if pkg_match:
-                        package_name = pkg_match.group(1)
-            
-            # Parse playback state
-            # Format: state=PlaybackState {state=3, position=29480, ...}
-            if 'state=PlaybackState' in line:
-                # state: 0=None, 1=Stopped, 2=Paused, 3=Playing, 4=FastForward, 5=Rewind
-                state_match = re.search(r'state=(\d+)', line.split('PlaybackState')[1])
-                if state_match:
-                    state_code = int(state_match.group(1))
-                    if state_code == 3:
-                        playback_state = "Playing"
-                    elif state_code == 2:
-                        playback_state = "Paused"
-                    else:
-                        playback_state = "Stopped"
-                
-                # Parse position
-                pos_match = re.search(r'position=(\d+)', line)
-                if pos_match:
-                    position_ms = int(pos_match.group(1))
-                
-                # Parse duration if available (some media sessions include it)
-                dur_match = re.search(r'duration=(\d+)', line)
-                if dur_match:
-                    duration_ms = int(dur_match.group(1))
-            
-            # Parse metadata
-            # Format: metadata: size=5, description=Title, Artist, Album
-            if 'metadata:' in line and 'description=' in line:
-                desc_match = re.search(r'description=(.+)$', line)
-                if desc_match:
-                    description = desc_match.group(1)
-                    # Split by comma - format is "Title, Artist, Album" or "Title, Artist, null"
-                    parts = [p.strip() for p in description.split(',')]
-                    if len(parts) >= 1 and parts[0] and parts[0].lower() != 'null':
-                        title = parts[0]
-                    if len(parts) >= 2 and parts[1] and parts[1].lower() != 'null':
-                        artist = parts[1]
-                    if len(parts) >= 3 and parts[2] and parts[2].lower() != 'null':
-                        album = parts[2]
-        
-        # Return None if no active media session
-        if not active_session or playback_state == "Stopped":
-            return None
-        
-        return MediaInfo(
-            title=title,
-            artist=artist,
-            album=album,
-            package_name=package_name,
-            playback_state=playback_state,
-            position_ms=position_ms,
-            duration_ms=duration_ms,
-        )
+        sep = "|||MEDIA_SEP|||"
+        result = self.shell(f"dumpsys media_session; echo '{sep}'; cat /proc/uptime")
+        dump, _, uptime = result.stdout.partition(sep)
+        now_ms: int | None = None
+        try:
+            now_ms = int(float(uptime.split()[0]) * 1000)
+        except (ValueError, IndexError):
+            pass
+        return parse_media_session_dump(dump, now_ms=now_ms)
 
     def has_tv_input_support(self) -> bool:
         """Check if the device has hardware TV input support (HDMI, tuner, etc.).
