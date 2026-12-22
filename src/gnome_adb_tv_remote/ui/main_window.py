@@ -44,6 +44,8 @@ from .preferences_dialog import (  # noqa: E402
 from .remote_panel import RemotePanel  # noqa: E402
 from .info_dialog import InfoDialog  # noqa: E402
 from .tv_remote_dialog import TvRemoteDialog  # noqa: E402
+from .screenshot_dialog import ScreenshotDialog  # noqa: E402
+from .touchpad_dialog import TouchpadDialog  # noqa: E402
 from .input_device_dialog import InputDeviceDialog  # noqa: E402
 from .pin_pairing import PinPairingFlow, remote_client_name  # noqa: E402
 from .input_support import load_input_support, save_input_support  # noqa: E402
@@ -96,6 +98,7 @@ class MainWindow(Adw.ApplicationWindow):
         self._preferences_dialog: PreferencesDialog | None = None
         self._info_dialog: InfoDialog | None = None
         self._tv_remote_dialog: TvRemoteDialog | None = None
+        self._touchpad_dialog: TouchpadDialog | None = None
         self._tv_device_info: DeviceInfo | None = None
         self._tv_scrcpy_required: bool = False  # True when TV scrcpy is needed but not yet connected
         self._ip_discovery_in_progress: bool = False  # Flag to prevent reconnect loop during IP discovery
@@ -143,8 +146,8 @@ class MainWindow(Adw.ApplicationWindow):
         self._search_keys: list[int] = []
         self.reload_shortcuts()
 
-        self._build_ui()
         self._create_actions()
+        self._build_ui()
         self._remote_panel.set_handlers(
             on_keyevent=self._on_remote_keyevent,
             on_text=self._on_remote_text,
@@ -180,6 +183,9 @@ class MainWindow(Adw.ApplicationWindow):
         
         # Listen for TV IP setting changes
         self._settings.connect("changed::tv-ip", self._on_tv_ip_setting_changed)
+
+        self._settings.connect("changed::discovered-devices", lambda *_: self._update_devices_menu())
+        self._update_devices_menu()
 
     def _on_close_request(self, *_args) -> bool:
         """Save window state before closing."""
@@ -228,9 +234,11 @@ class MainWindow(Adw.ApplicationWindow):
         header.set_show_end_title_buttons(True)
         toolbar_view.add_top_bar(header)
 
-        # Devices button in top bar
-        devices_btn = Gtk.Button(icon_name="video-display-symbolic")
+        # Devices button in top bar, with a menu to switch between known TVs
+        self._devices_menu = Gio.Menu()
+        devices_btn = Adw.SplitButton(icon_name="video-display-symbolic", menu_model=self._devices_menu)
         devices_btn.set_tooltip_text("Manage devices")
+        devices_btn.set_dropdown_tooltip("Switch TV")
         devices_btn.connect("clicked", self._on_devices_clicked)
         header.pack_start(devices_btn)
 
@@ -277,6 +285,13 @@ class MainWindow(Adw.ApplicationWindow):
         prefs_btn.set_tooltip_text("Preferences")
         prefs_btn.connect("clicked", self._on_preferences_clicked)
         header.pack_end(prefs_btn)
+
+        tools_menu = Gio.Menu()
+        tools_menu.append("Touchpad", "win.touchpad")
+        tools_menu.append("Take Screenshot", "win.screenshot")
+        tools_btn = Gtk.MenuButton(icon_name="view-more-symbolic", menu_model=tools_menu)
+        tools_btn.set_tooltip_text("More")
+        header.pack_end(tools_btn)
 
         # Offers to reconnect while disconnected
         self._reconnect_banner = Adw.Banner(title="Not connected", button_label="Reconnect")
@@ -343,13 +358,24 @@ class MainWindow(Adw.ApplicationWindow):
             and bool(self._settings.get_string("last-connected-ip"))
         )
 
+    @staticmethod
+    def _known_model(model: str | None) -> str | None:
+        """The model, or None if it is only a placeholder for an unknown one."""
+        return None if model in (None, "", "Android TV", "Android Device") else model
+
     def _saved_model(self, key: str) -> str | None:
-        """A device model from the settings, or None if it isn't really known."""
-        model = self._settings.get_string(key)
-        return None if model in ("", "Android TV", "Android Device") else model
+        return self._known_model(self._settings.get_string(key))
 
     def _connect_ip_with_discovery_fallback(self, ip: str) -> None:
-        """Connect to the last device, wherever it is on the network.
+        """Connect to the last device, wherever it is on the network."""
+        self._connect_known_device(
+            ip,
+            self._settings.get_string("last-connected-device-model"),
+            self._settings.get_string("last-connection-protocol"),
+        )
+
+    def _connect_known_device(self, ip: str, model: str | None, protocol: str | None) -> None:
+        """Connect to a device that was connected before.
 
         If the saved IP is unreachable or now belongs to another device, the
         network is scanned for the device by its model name.
@@ -357,8 +383,7 @@ class MainWindow(Adw.ApplicationWindow):
         if not ip or self._connect_thread:
             return
 
-        protocol = self._settings.get_string("last-connection-protocol")
-        expected_model = self._saved_model("last-connected-device-model")
+        expected_model = self._known_model(model)
         self._connect_silent = True
         self._set_status("Connecting…")
 
@@ -394,6 +419,10 @@ class MainWindow(Adw.ApplicationWindow):
             GLib.idle_add(self._on_connect_success_ui, ip, client, device_info)
 
         def worker() -> None:
+            nonlocal protocol
+            if not protocol:
+                remote_only = not is_port_open(ip, 5555) and is_port_open(ip, REMOTE_PORT)
+                protocol = "remote" if remote_only else "adb"
             try:
                 remote_worker() if protocol == "remote" else adb_worker()
             finally:
@@ -407,6 +436,7 @@ class MainWindow(Adw.ApplicationWindow):
         self._connect_thread = None
         if not model:
             self._set_status(None)
+            self._toast(f"Could not connect to {old_ip}")
             return False
         self._set_status("Searching for device…")
 
@@ -423,6 +453,7 @@ class MainWindow(Adw.ApplicationWindow):
         self._set_status(None)
         if not ip:
             logger.info(f"'{model}' was not found on the network")
+            self._toast(f"{model} was not found on the network")
             return False
         self._update_stored_ip(model, old_ip, ip)
         self._connect_ip(ip, silent=True, protocol=protocol)
@@ -467,9 +498,12 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _load_stored_devices(self) -> list[dict]:
         try:
-            return json.loads(self._settings.get_string("discovered-devices") or "[]")
+            devices = json.loads(self._settings.get_string("discovered-devices") or "[]")
         except ValueError:
             return []
+        for device in devices:
+            device.pop("latency_ms", None)  # saved by versions up to 1.2.0
+        return devices
 
     def _update_stored_ip(self, model: str, old_ip: str, new_ip: str) -> None:
         """Move a device in the saved device list to its new IP address."""
@@ -503,6 +537,66 @@ class MainWindow(Adw.ApplicationWindow):
         disconnect.connect("activate", self._on_disconnect)
         self.add_action(disconnect)
 
+        # Its state is the connected device's IP, which checks that menu item
+        self._switch_action = Gio.SimpleAction.new_stateful(
+            "switch-device", GLib.VariantType.new("s"), GLib.Variant("s", "")
+        )
+        self._switch_action.connect("activate", lambda _a, ip: self._switch_device(ip.get_string()))
+        self.add_action(self._switch_action)
+
+        self._touchpad_action = Gio.SimpleAction.new("touchpad", None)
+        self._touchpad_action.connect("activate", self._on_touchpad)
+        self.add_action(self._touchpad_action)
+        self._screenshot_action = Gio.SimpleAction.new("screenshot", None)
+        self._screenshot_action.connect("activate", self._on_screenshot)
+        self.add_action(self._screenshot_action)
+
+    def _update_devices_menu(self) -> None:
+        """List the known TVs: those with a name or that were connected before."""
+        self._devices_menu.remove_all()
+        for device in self._load_stored_devices():
+            ip = device.get("ip")
+            name = device.get("device_name") or device.get("model")
+            if not ip or not (name or device.get("protocol")):
+                continue
+            item = Gio.MenuItem.new((name or ip).replace("_", "__"), None)
+            item.set_action_and_target_value("win.switch-device", GLib.Variant("s", ip))
+            self._devices_menu.append_item(item)
+
+    def _switch_device(self, ip: str) -> None:
+        """Connect to another known TV, the way it was connected last time."""
+        if ip == self._connected_ip:
+            return
+        if self._connect_thread:
+            self._toast("Already connecting…")
+            return
+        device = next((d for d in self._load_stored_devices() if d.get("ip") == ip), {})
+        self._cancel_remote_reconnect()
+        self._set_connected(False)
+        self._connect_known_device(ip, device.get("model"), device.get("protocol"))
+
+    def _on_touchpad(self, *_args) -> None:
+        if self._remote_client:
+            self._toast("The touchpad needs an ADB connection.")
+            return
+        if not self._scrcpy or not self._scrcpy.connected:
+            self._toast("Device is not connected.")
+            return
+        if not self._scrcpy.has_mouse:
+            self._toast("This TV doesn't allow a virtual mouse.")
+            return
+        if not self._touchpad_dialog:
+            dialog = TouchpadDialog(self, self._scrcpy)
+            dialog.connect("close-request", lambda *_: setattr(self, "_touchpad_dialog", None))
+            self._touchpad_dialog = dialog
+        self._touchpad_dialog.present()
+
+    def _on_screenshot(self, *_args) -> None:
+        if not self._adb:
+            self._toast("Screenshots need an ADB connection.")
+            return
+        ScreenshotDialog(self._adb).present(self)
+
     def _toast(self, text: str) -> None:
         self._toast_overlay.add_toast(Adw.Toast(title=text))
 
@@ -521,6 +615,11 @@ class MainWindow(Adw.ApplicationWindow):
             )
             self._scrcpy = self._remote_client = self._adb = None
             self._tv_scrcpy = self._tv_adb = None
+            if self._touchpad_dialog:
+                self._touchpad_dialog.close()
+        self._switch_action.set_state(GLib.Variant("s", self._connected_ip or ""))
+        self._touchpad_action.set_enabled(connected)
+        self._screenshot_action.set_enabled(connected)
         self._update_reconnect_banner()
         if self._device_dialog:
             self._device_dialog.refresh_current_connection()
@@ -657,6 +756,7 @@ class MainWindow(Adw.ApplicationWindow):
         self._remote_panel.update_device_info(device_info, ip, protocol="remote")
         self._save_last_device(ip, device_info)
         self._settings.set_string("last-connection-protocol", "remote")
+        self._remember_device(ip, device_info, "remote")
         if not self._connect_silent:
             self._toast(f"Successfully connected to {ip}!")
         self._connect_silent = False
@@ -754,6 +854,7 @@ class MainWindow(Adw.ApplicationWindow):
         self._remote_panel.update_device_info(device_info, ip, protocol="adb")
         self._save_last_device(ip, device_info)
         self._settings.set_string("last-connection-protocol", "adb")
+        self._remember_device(ip, device_info, "adb")
         if not self._connect_silent:
             self._toast(f"Successfully connected to {ip}!")
         self._connect_silent = False
@@ -1297,6 +1398,8 @@ class MainWindow(Adw.ApplicationWindow):
     def _forget_device(self, ip: str) -> None:
         """Drop everything saved about a device, disconnecting from it if needed."""
         settings = self._settings
+        devices = [d for d in self._load_stored_devices() if d.get("ip") != ip]
+        settings.set_string("discovered-devices", json.dumps(devices))
         if settings.get_string("last-connected-ip") == ip:
             for key in ("last-connected-ip", "last-connected-device-name", "last-connected-device-model"):
                 settings.set_string(key, "")
@@ -1359,15 +1462,18 @@ class MainWindow(Adw.ApplicationWindow):
             # The TV pushes volume changes itself; use the latest report.
             self._on_remote_state_changed(self._remote_client)
             return
-        if not self._adb or not self._adb.connected:
+        adb = self._adb
+        if not adb or not adb.connected:
             return
         
         def worker():
             try:
-                current, max_vol, is_muted = self._adb.get_volume_level()
-                GLib.idle_add(self._on_volume_fetched, current, max_vol, is_muted)
+                current, max_vol, is_muted = adb.get_volume_level()
             except Exception as e:
-                logger.error(f"Failed to get volume level: {e}")
+                if adb is self._adb:  # not just disconnected
+                    logger.error(f"Failed to get volume level: {e}")
+                return
+            GLib.idle_add(self._on_volume_fetched, current, max_vol, is_muted)
         
         threading.Thread(target=worker, daemon=True).start()
 
@@ -1545,9 +1651,7 @@ class MainWindow(Adw.ApplicationWindow):
         kind = "ADB" if tv_adb else "PIN pairing"
         logger.info(f"Connected to TV {tv_ip} ({device_name}) over {kind} for the Input button")
         
-        # Store TV device model info to discovered-devices for future IP discovery
-        if tv_device_info and tv_device_info.model:
-            self._store_tv_device_model(tv_ip, tv_device_info)
+        self._remember_device(tv_ip, tv_device_info, "adb" if tv_adb else "remote")
         
         # If we have a pending TV remote dialog to open, do it now
         if self._pending_tv_remote_dialog_ip:
@@ -1555,42 +1659,24 @@ class MainWindow(Adw.ApplicationWindow):
             self._pending_tv_remote_dialog_ip = None
             self._open_tv_remote_dialog(ip)
     
-    def _store_tv_device_model(self, ip: str, device_info: DeviceInfo) -> None:
-        """Store TV device model info to discovered-devices for future IP discovery.
-        
-        This ensures that when the TV device's IP changes, we can identify it
-        by its model name during network discovery.
-        
-        Args:
-            ip: The TV device's IP address.
-            device_info: Device info containing model, version, etc.
-        """
-        stored_devices = self._load_stored_devices()
+    def _remember_device(self, ip: str, info: DeviceInfo, protocol: str) -> None:
+        """Save a connected device: for the TV menu, and to find it if its IP changes."""
+        entry: dict = {"ip": ip, "protocol": protocol}
+        if self._known_model(info.model):
+            entry["model"] = info.model
+            entry["device_name"] = f"{info.manufacturer} {info.model}".strip()
+        if info.version:
+            entry["version"] = info.version
 
-        # Check if this IP already exists in stored devices
-        found = False
-        for dev in stored_devices:
-            if dev.get("ip") == ip:
-                # Update model info
-                dev["model"] = device_info.model
-                if device_info.version:
-                    dev["version"] = device_info.version
-                found = True
+        devices = self._load_stored_devices()
+        for device in devices:
+            if device.get("ip") == ip:
+                device.update(entry)
                 break
-        
-        # If not found, add as new entry
-        if not found:
-            stored_devices.append({
-                "ip": ip,
-                "model": device_info.model,
-                "version": device_info.version,
-            })
-        
-        # Save updated devices
-        self._settings.set_string("discovered-devices", json.dumps(stored_devices))
-        logger.info(f"Stored TV device model '{device_info.model}' for IP {ip}")
+        else:
+            devices.append(entry)
+        self._settings.set_string("discovered-devices", json.dumps(devices))
 
-    
     def _on_tv_not_paired(self) -> bool:
         """The TV forgot our pairing; the next Input press opens the picker to pair again."""
         self._tv_scrcpy_required = False

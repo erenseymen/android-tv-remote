@@ -32,6 +32,40 @@ SC_CONTROL_MSG_TYPE_GET_CLIPBOARD = 8
 SC_CONTROL_MSG_TYPE_SET_CLIPBOARD = 9
 SC_CONTROL_MSG_TYPE_SET_SCREEN_POWER_MODE = 10
 SC_CONTROL_MSG_TYPE_ROTATE_DEVICE = 11
+SC_CONTROL_MSG_TYPE_UHID_CREATE = 12
+SC_CONTROL_MSG_TYPE_UHID_INPUT = 13
+SC_CONTROL_MSG_TYPE_UHID_DESTROY = 14
+
+# Virtual USB mouse (UHID). A real pointer appears on the TV, unlike with
+# injected touch events. Descriptor and id as in scrcpy's hid_mouse.c.
+_HID_ID_MOUSE = 2
+_HID_MOUSE_DESCRIPTOR = bytes([
+    0x05, 0x01, 0x09, 0x02,              # Generic Desktop, Mouse
+    0xA1, 0x01, 0x09, 0x01, 0xA1, 0x00,  # Application / Pointer / Physical
+    0x05, 0x09, 0x19, 0x01, 0x29, 0x05,  # 5 buttons, 1 bit each
+    0x15, 0x00, 0x25, 0x01, 0x95, 0x05, 0x75, 0x01, 0x81, 0x02,
+    0x95, 0x01, 0x75, 0x03, 0x81, 0x01,  # 3 bits padding
+    0x05, 0x01, 0x09, 0x30, 0x09, 0x31, 0x09, 0x38,  # X, Y, wheel: signed bytes
+    0x15, 0x81, 0x25, 0x7F, 0x75, 0x08, 0x95, 0x03, 0x81, 0x06,
+    0x05, 0x0C, 0x0A, 0x38, 0x02,        # horizontal wheel: signed byte
+    0x15, 0x81, 0x25, 0x7F, 0x75, 0x08, 0x95, 0x01, 0x81, 0x06,
+    0xC0, 0xC0,
+])
+
+# Virtual D-pad (UHID). Some text fields only let go of the focus when the arrow
+# key comes from a real D-pad: they ignore injected keys, whose device is virtual.
+_HID_ID_DPAD = 3
+_HID_DPAD_DESCRIPTOR = bytes([
+    0x05, 0x0C, 0x09, 0x01, 0xA1, 0x01,  # Consumer, Consumer Control
+    0x09, 0x42, 0x09, 0x43, 0x09, 0x44, 0x09, 0x45, 0x09, 0x41,  # menu up, down, left, right, pick
+    0x15, 0x00, 0x25, 0x01, 0x95, 0x05, 0x75, 0x01, 0x81, 0x02,  # 1 bit each
+    0x95, 0x01, 0x75, 0x03, 0x81, 0x01,  # 3 bits padding
+    0xC0,
+])
+# The TV needs a moment to set the D-pad up; arrow keys are injected until then
+_HID_DPAD_SETUP_S = 1.5
+# Bit of each Android keycode in the D-pad's one-byte report
+_HID_DPAD_BITS = {19: 0x01, 20: 0x02, 21: 0x04, 22: 0x08, 23: 0x10}
 
 # Key event actions
 AKEY_EVENT_ACTION_DOWN = 0
@@ -155,20 +189,27 @@ class ScrcpyServerController:
         self._lock = threading.Lock()
         # Control messages are sent from their own thread: each one waits for
         # the TV's acknowledgement, which must not block the UI.
-        self._queue: queue.SimpleQueue[bytes | None] = queue.SimpleQueue()
-        self._sending = False
+        self._queue: queue.Queue[bytes | None] = queue.Queue()
         # Names this session's socket, so a leftover server is never reused
         self._scid = secrets.randbits(31)
         self._on_disconnect: Optional[Callable[[], None]] = None
+        self._has_uhid = False
+        self._dpad_ready_at = 0.0
+        self._dpad_state = 0  # keys held on the virtual D-pad
 
     @property
     def connected(self) -> bool:
         return self._connected
 
     @property
+    def has_mouse(self) -> bool:
+        """Whether open_mouse() works: the TV lets ADB create virtual USB devices."""
+        return self._has_uhid
+
+    @property
     def busy(self) -> bool:
         """True while messages are still waiting to be acknowledged by the TV."""
-        return self._sending or not self._queue.empty()
+        return self._queue.unfinished_tasks > 0
 
     def set_disconnect_handler(self, handler: Optional[Callable[[], None]]) -> None:
         """Set a callback to be invoked when connection is lost."""
@@ -193,10 +234,11 @@ class ScrcpyServerController:
                 self._setup_connection()
 
                 self._connected = True
-                self._queue = queue.SimpleQueue()
+                self._queue = queue.Queue()
                 threading.Thread(
                     target=self._send_loop, args=(self._queue,), name="scrcpy-send", daemon=True
                 ).start()
+                self._open_dpad()
                 logger.info("Connected to scrcpy-server (low-latency adb_shell input enabled)")
 
             except Exception as e:
@@ -376,10 +418,9 @@ class ScrcpyServerController:
         if self._connected:
             self._queue.put(payload)
 
-    def _send_loop(self, messages: queue.SimpleQueue[bytes | None]) -> None:
+    def _send_loop(self, messages: queue.Queue[bytes | None]) -> None:
         """Send queued messages one at a time until disconnected."""
         while (payload := messages.get()) is not None:
-            self._sending = True
             try:
                 self._write(payload)
             except Exception as e:
@@ -391,7 +432,7 @@ class ScrcpyServerController:
                     self._on_disconnect()
                 return
             finally:
-                self._sending = False
+                messages.task_done()
 
     def _write(self, payload: bytes) -> None:
         """Write to the control socket (ADB WRTE) and wait for the acknowledgement."""
@@ -477,7 +518,20 @@ class ScrcpyServerController:
         self._send_key_event(keycode, AKEY_EVENT_ACTION_UP)
 
     def _send_key_event(self, keycode: int, action: int) -> None:
-        """Send a key event control message."""
+        """Send a key event, through the virtual D-pad if it has the key."""
+        bit = _HID_DPAD_BITS.get(keycode, 0) if self._has_uhid else 0
+        if action == AKEY_EVENT_ACTION_DOWN:
+            use_dpad = bit and time.monotonic() >= self._dpad_ready_at
+        else:
+            use_dpad = self._dpad_state & bit  # release where it was pressed
+        if use_dpad:
+            if action == AKEY_EVENT_ACTION_DOWN:
+                self._dpad_state |= bit
+            else:
+                self._dpad_state &= ~bit
+            self._uhid_input(_HID_ID_DPAD, bytes([self._dpad_state]))
+            return
+
         # Control message format for key event:
         # - type (1 byte): SC_CONTROL_MSG_TYPE_INJECT_KEYCODE = 0
         # - action (1 byte): AKEY_EVENT_ACTION_DOWN=0 or UP=1
@@ -515,6 +569,49 @@ class ScrcpyServerController:
             text_len,
         ) + text_bytes
         self._scrcpy_send(msg)
+
+    def _uhid_create(self, hid_id: int, descriptor: bytes) -> None:
+        """Plug a virtual USB device into the TV."""
+        name = b"TV Remote"
+        self._scrcpy_send(
+            struct.pack(">BHHHB", SC_CONTROL_MSG_TYPE_UHID_CREATE, hid_id, 0, 0, len(name))
+            + name
+            + struct.pack(">H", len(descriptor))
+            + descriptor
+        )
+
+    def _uhid_input(self, hid_id: int, report: bytes) -> None:
+        self._scrcpy_send(struct.pack(">BHH", SC_CONTROL_MSG_TYPE_UHID_INPUT, hid_id, len(report)) + report)
+
+    def _open_dpad(self) -> None:
+        """Plug in the virtual D-pad, which stays until disconnecting.
+
+        Without access to /dev/uhid the arrow keys are injected like the others.
+        """
+        self._dpad_state = 0
+        try:
+            self._has_uhid = "yes" in self._adb.shell("[ -w /dev/uhid ] && echo yes").stdout
+        except Exception as e:
+            logger.debug(f"Could not check for UHID support: {e}")
+            self._has_uhid = False
+        if self._has_uhid:
+            self._uhid_create(_HID_ID_DPAD, _HID_DPAD_DESCRIPTOR)
+            self._dpad_ready_at = time.monotonic() + _HID_DPAD_SETUP_S
+
+    def open_mouse(self) -> None:
+        """Plug a virtual mouse into the TV; its pointer shows on the first motion."""
+        self._uhid_create(_HID_ID_MOUSE, _HID_MOUSE_DESCRIPTOR)
+
+    def send_mouse(self, dx: int = 0, dy: int = 0, *, pressed: bool = False, hscroll: int = 0, vscroll: int = 0) -> None:
+        """Move the pointer, scroll and/or set the state of the left button.
+
+        All values must be within -127..127.
+        """
+        self._uhid_input(_HID_ID_MOUSE, struct.pack(">Bbbbb", int(pressed), dx, dy, vscroll, hscroll))
+
+    def close_mouse(self) -> None:
+        """Unplug the virtual mouse."""
+        self._scrcpy_send(struct.pack(">BH", SC_CONTROL_MSG_TYPE_UHID_DESTROY, _HID_ID_MOUSE))
 
     def expand_notification_panel(self) -> None:
         """

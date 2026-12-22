@@ -230,7 +230,15 @@ class DeviceDialog(Adw.Window):
 
     def _save_discovered_devices(self) -> None:
         """Save currently found devices to settings."""
-        json_data = json.dumps(self._discovered_devices)
+        # Keep what this dialog doesn't know: how a device was connected, and
+        # devices connected before that are off during a scan.
+        stored = {d.get("ip"): d for d in self._parent._load_stored_devices()}
+        devices = [
+            {**stored.pop(d["ip"], {}), **{k: v for k, v in d.items() if v is not None}}
+            for d in self._discovered_devices
+        ]
+        devices += [d for d in stored.values() if d.get("protocol")]
+        json_data = json.dumps(devices)
         self._parent._settings.set_string("discovered-devices", json_data)
 
     def _build_ui(self) -> None:

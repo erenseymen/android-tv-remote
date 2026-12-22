@@ -9,6 +9,7 @@ shell commands.
 from __future__ import annotations
 
 import re
+import socket
 from dataclasses import dataclass
 
 from .keystore import ensure_adb_keys_exist
@@ -282,6 +283,12 @@ class AdbTcpClient:
         if getattr(dev, "_maxdata", 0) > _MAX_PUSH_PACKET:
             dev._maxdata = _MAX_PUSH_PACKET
 
+        # adb_shell writes packet headers and payloads separately. Without this,
+        # the kernel holds the payload back until the TV acknowledges the header.
+        sock = dev._io_manager._transport._connection
+        if sock:  # None if the TV dropped the connection right away
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+
         self._device = dev
 
     def disconnect(self) -> None:
@@ -327,6 +334,21 @@ class AdbTcpClient:
             raise AdbConnectError("Not connected")
         out = dev.shell(command)  # adb-shell returns a decoded string by default
         return ShellResult(stdout=str(out) if out is not None else "")
+
+    def take_screenshot(self) -> bytes:
+        """Capture the TV's screen as PNG data. Blocking.
+
+        Opens its own connection, so remote control isn't held up meanwhile.
+        """
+        client = AdbTcpClient(self._host, port=self._port, timeout_s=15.0)
+        client.connect()
+        try:
+            data = client.device.exec_out("screencap -p", read_timeout_s=15.0, decode=False)
+        finally:
+            client.disconnect()
+        if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+            raise RuntimeError(f"Unexpected screencap output: {data[:100]!r}")
+        return data
 
     def get_current_app(self) -> str | None:
         """Get the currently focused app's package name.
@@ -708,7 +730,6 @@ df -h /data | tail -1
             transport = manager._transport
             banner = device._banner
             if not banner:
-                import socket
                 banner = socket.gethostname().encode()
 
             # Create transaction info

@@ -26,6 +26,9 @@ A GTK-based remote control for Android TV devices. Pair with a PIN like Google's
 - **Premium Interface Dashboard**: Modern GTK4/Libadwaita design featuring:
     - **Dynamic Dash**: A real-time "Now Playing" dashboard with glassmorphism effects and gradients.
     - **Media Control**: Play/Pause, Previous/Next track with automatic status synchronization.
+- **Multiple TVs**: Switch between the TVs you've used from the menu next to **Manage devices**; each one remembers whether it uses PIN pairing or ADB.
+- **Touchpad** *(ADB)*: Control a real mouse pointer on the TV: drag to move, click to select, right-click to go back, scroll with two fingers or the wheel. Not available on some older TVs (e.g. Android 8).
+- **TV Screenshot** *(ADB)*: Capture the TV's screen, then copy it or save it to a file. Playing video usually appears black.
 - **TV Input Routing**: Dedicated dialog for switching HDMI sources, with smart support for multi-device setups (e.g., controlling TV inputs while connected to a streaming box).
 - **Desktop Integration**: Full MPRIS support for controlling playback from your desktop's media widgets, lock screen, and notifications.
 - **Customizable Shortcuts**: All keyboard shortcuts are fully configurable in Preferences.
@@ -80,11 +83,11 @@ Works with most Android TV and Google TV devices, no developer options needed.
 2. Open **Manage devices**, scan the network and click **Connect** on your TV.
 3. Type the 6-character code shown on the TV. Pairing is only needed once.
 
-This uses the Android TV Remote protocol (ports 6466/6467). The Apps button, now-playing info and Android version display need ADB.
+This uses the Android TV Remote protocol (ports 6466/6467). The Apps button, now-playing info, touchpad, screenshots and Android version display need ADB.
 
 ### Advanced setup: ADB
 
-Adds now-playing info, device details and scrcpy-based input. Used automatically when port 5555 is open.
+Adds now-playing info, the touchpad, screenshots, device details and scrcpy-based input. Used automatically when port 5555 is open.
 
 1. Enable **Developer options** and **USB/Wireless debugging** on your TV.
 2. Ensure ADB over network is enabled on **port 5555**.
@@ -124,6 +127,8 @@ android-tv-remote/
 │   │   ├── main_window.py        # Application coordinator & event handling
 │   │   ├── remote_panel.py       # Remote controls & Now Playing dashboard
 │   │   ├── device_dialog.py      # Device discovery & pairing manager
+│   │   ├── touchpad_dialog.py    # Touchpad that moves a mouse pointer on the TV
+│   │   ├── screenshot_dialog.py  # TV screenshot preview, copy & save
 │   │   ├── tv_remote_dialog.py   # HDMI/Input switching overlay
 │   │   ├── input_device_dialog.py # Multi-device routing selector
 │   │   ├── preferences_dialog.py # Keyboard shortcut & routing settings
