@@ -133,7 +133,7 @@ class ScrcpyServerController:
     """
 
     # Server version we're compatible with
-    SCRCPY_VERSION = "3.1"
+    SCRCPY_VERSION = "5.1"
     DEVICE_SERVER_PATH = "/data/local/tmp/scrcpy-server"
 
     def __init__(

@@ -15,6 +15,10 @@ from dataclasses import dataclass
 from .keystore import ensure_adb_keys_exist
 
 
+# Largest ADB packet payload to send; see AdbTcpClient.connect()
+_MAX_PUSH_PACKET = 64 * 1024
+
+
 class AdbAuthRequiredError(RuntimeError):
     """Raised when the device requires the user to authorize the RSA key."""
 
@@ -272,6 +276,12 @@ class AdbTcpClient:
             if "unauthorized" in msg.lower() or "auth" in msg.lower():
                 raise AdbAuthRequiredError("Authorize this computer on the TV, then retry.") from e
             raise AdbConnectError(msg or "ADB connection failed") from e
+
+        # Devices announce a max payload of up to 1 MB, and adb_shell then sends
+        # file pushes in WRTE packets that large. Some TVs never acknowledge
+        # packets of 256 KB or more, so a push of scrcpy-server (~700 KB) hangs.
+        if getattr(dev, "_maxdata", 0) > _MAX_PUSH_PACKET:
+            dev._maxdata = _MAX_PUSH_PACKET
 
         self._device = dev
 

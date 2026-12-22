@@ -27,8 +27,8 @@ modules:
       - install -Dm644 scrcpy-server /app/share/scrcpy/scrcpy-server
     sources:
       - type: file
-        url: https://github.com/Genymobile/scrcpy/releases/download/v3.1/scrcpy-server-v3.1
-        sha256: 958f0944a62f23b1f33a16e9eb14844c1a04b882ca175a738c16d23cb22b86c0
+        url: https://github.com/Genymobile/scrcpy/releases/download/v5.1/scrcpy-server-v5.1
+        sha256: 7adb82c9634e015df3b34d7eef44a2a0fde4cd2a5d302a886e438e47f15c1739
         dest-filename: scrcpy-server
 
   - name: python3-adb-shell
