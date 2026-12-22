@@ -45,7 +45,7 @@ class DeviceDialog(Adw.Window):
     - Network scanning to discover devices with ADB enabled or with the
       Android TV Remote service (PIN pairing, no developer options needed)
     - Persistence of discovered devices across app sessions
-    - Device info display (model, Android version, latency)
+    - Device info display (model, Android version)
     """
 
     def __init__(self, parent: MainWindow) -> None:
@@ -61,7 +61,7 @@ class DeviceDialog(Adw.Window):
         self._scan_cancel: threading.Event | None = None
         self._scan_thread: threading.Thread | None = None
         self._found_ips: set[str] = set()
-        self._discovered_devices: list[dict[str, str | float | None]] = []
+        self._discovered_devices: list[dict[str, str | list[int] | None]] = []
         self._device_rows: dict[str, Adw.ActionRow] = {}
         self._row_buttons: dict[str, Adw.SplitButton] = {}
         # Open ports per device IP: 5555 (ADB) and/or 6466 (Android TV Remote)
@@ -113,6 +113,9 @@ class DeviceDialog(Adw.Window):
         connect_with = Gio.SimpleAction.new("connect-with", GLib.VariantType.new("(ss)"))
         connect_with.connect("activate", self._on_connect_with_action)
         group.add_action(connect_with)
+        forget = Gio.SimpleAction.new("forget", GLib.VariantType.new("s"))
+        forget.connect("activate", lambda _action, ip: self._forget_device(ip.get_string()))
+        group.add_action(forget)
         self.insert_action_group("dev", group)
 
     def _connect_button(self, ip: str) -> Adw.SplitButton:
@@ -122,6 +125,12 @@ class DeviceDialog(Adw.Window):
             item = Gio.MenuItem.new(f"Connect with {PROTOCOL_NAMES[protocol]}", None)
             item.set_action_and_target_value("dev.connect-with", GLib.Variant("(ss)", (ip, protocol)))
             menu.append_item(item)
+        if ip:
+            section = Gio.Menu()
+            item = Gio.MenuItem.new("Forget Device", None)
+            item.set_action_and_target_value("dev.forget", GLib.Variant("s", ip))
+            section.append_item(item)
+            menu.append_section(None, section)
         btn = Adw.SplitButton(label="Connect", menu_model=menu)
         btn.set_dropdown_tooltip("Choose how to connect")
         btn.add_css_class("suggested-action")
@@ -193,16 +202,31 @@ class DeviceDialog(Adw.Window):
             devices = json.loads(json_data)
             for device in devices:
                 ip = device.get("ip")
-                latency = device.get("latency_ms", 0.0)
                 model = device.get("model")
                 version = device.get("version")
                 device_name = device.get("device_name")
                 ports = device.get("ports") or [ADB_PORT]
                 if ip:
                     for port in ports:
-                        self._on_scan_found_ui(ip, latency, save=False, model=model, version=version, device_name=device_name, port=port)
+                        self._on_scan_found_ui(ip, save=False, model=model, version=version, device_name=device_name, port=port)
         except Exception:
             pass
+
+    def _forget_device(self, ip: str) -> None:
+        """Remove a device from the list and from the saved settings."""
+        if self._pairing_ip == ip:
+            self._reset_pairing_state()
+        row = self._device_rows.pop(ip, None)
+        if row:
+            self._device_list.remove(row)
+        self._row_buttons.pop(ip, None)
+        self._device_ports.pop(ip, None)
+        self._found_ips.discard(ip)
+        self._discovered_devices = [d for d in self._discovered_devices if d.get("ip") != ip]
+        self._save_discovered_devices()
+        self._parent._forget_device(ip)
+        if self._ip_entry.get_text() == ip:
+            self._ip_entry.set_text("")
 
     def _save_discovered_devices(self) -> None:
         """Save currently found devices to settings."""
@@ -369,10 +393,10 @@ class DeviceDialog(Adw.Window):
 
         def on_found(found: HostFound) -> None:
             # First add the device to UI with basic info
-            GLib.idle_add(self._on_scan_found_ui, str(found.ip), found.latency_ms, True, None, None, None, found.port)
+            GLib.idle_add(self._on_scan_found_ui, str(found.ip), True, None, None, None, found.port)
             if found.port == ADB_PORT:
                 # Then check pairing status and fetch device info in background
-                self._check_and_fetch_device_info(str(found.ip), found.latency_ms)
+                self._check_and_fetch_device_info(str(found.ip))
 
         def run() -> None:
             try:
@@ -402,7 +426,7 @@ class DeviceDialog(Adw.Window):
         self._scan_progress.set_fraction(frac)
         self._scan_progress.set_text(f"Scanning {scanned}/{total}")
 
-    def _on_scan_found_ui(self, ip: str, latency_ms: float, save: bool = True, model: str | None = None, version: str | None = None, device_name: str | None = None, port: int = ADB_PORT) -> None:
+    def _on_scan_found_ui(self, ip: str, save: bool = True, model: str | None = None, version: str | None = None, device_name: str | None = None, port: int = ADB_PORT) -> None:
         ports = self._device_ports.setdefault(ip, set())
         ports.add(port)
         if ip in self._found_ips:
@@ -415,40 +439,24 @@ class DeviceDialog(Adw.Window):
                 self._save_discovered_devices()
             row = self._device_rows.get(ip)
             if row and port == ADB_PORT and not device_name and not model:
-                row.set_subtitle(GLib.markup_escape_text(f"Port 5555 open ({latency_ms:.0f} ms)"))
+                row.set_subtitle(GLib.markup_escape_text("ADB"))
             return
         self._found_ips.add(ip)
 
+        device_data: dict[str, str | list[int] | None] = {"ip": ip, "ports": sorted(ports)}
+        if model:
+            device_data["model"] = model
+        if version:
+            device_data["version"] = version
+        if device_name:
+            device_data["device_name"] = device_name
+        self._discovered_devices.append(device_data)
         if save:
-            device_data: dict[str, str | float | list[int] | None] = {"ip": ip, "latency_ms": latency_ms, "ports": sorted(ports)}
-            if model:
-                device_data["model"] = model
-            if version:
-                device_data["version"] = version
-            if device_name:
-                device_data["device_name"] = device_name
-            self._discovered_devices.append(device_data)
             self._save_discovered_devices()
 
         # Create row with device info
-        # Title: device_name if available, otherwise IP
-        title = device_name if device_name else ip
-        
-        # Build subtitle based on available info
-        if port == ADB_PORT:
-            subtitle = f"Port 5555 open ({latency_ms:.0f} ms)"
-        else:
-            subtitle = f"PIN pairing ({latency_ms:.0f} ms)"
-        if device_name and version:
-            subtitle = f"{ip} • Android {version} • {latency_ms:.0f} ms"
-        elif device_name:
-            subtitle = f"{ip} • {latency_ms:.0f} ms"
-        elif model and version:
-            subtitle = f"{model} • Android {version} • {latency_ms:.0f} ms"
-        elif model:
-            subtitle = f"{model} • {latency_ms:.0f} ms"
-        elif version:
-            subtitle = f"Android {version} • {latency_ms:.0f} ms"
+        title = device_name or model or ip
+        subtitle = self._describe(ip, version) if title != ip else ("ADB" if port == ADB_PORT else "PIN pairing")
 
         row = Adw.ActionRow(
             title=GLib.markup_escape_text(title),
@@ -465,7 +473,11 @@ class DeviceDialog(Adw.Window):
         self._device_rows[ip] = row
         self._row_buttons[ip] = btn
 
-    def _check_and_fetch_device_info(self, ip: str, latency_ms: float) -> None:
+    @staticmethod
+    def _describe(ip: str, version: str | None) -> str:
+        return f"{ip} • Android {version}" if version else ip
+
+    def _check_and_fetch_device_info(self, ip: str) -> None:
         """Check if device is paired and fetch device info in background thread."""
         def check_and_fetch() -> None:
             try:
@@ -482,7 +494,6 @@ class DeviceDialog(Adw.Window):
                         GLib.idle_add(
                             self._update_device_row, 
                             ip, 
-                            latency_ms, 
                             info.model,
                             info.version,
                             f"{info.manufacturer} {info.model}"  # Device name
@@ -495,28 +506,17 @@ class DeviceDialog(Adw.Window):
         thread = threading.Thread(target=check_and_fetch, daemon=True)
         thread.start()
 
-    def _update_device_row(self, ip: str, latency_ms: float, model: str | None, version: str | None, device_name: str | None) -> None:
+    def _update_device_row(self, ip: str, model: str | None, version: str | None, device_name: str | None) -> None:
         """Update a device row with fetched device information."""
         if ip not in self._device_rows:
             return
         
         row = self._device_rows[ip]
         
-        # Build new subtitle with device info (IP in subtitle since device_name is in title)
-        if device_name and version:
-            subtitle = f"{ip} • Android {version} • {latency_ms:.0f} ms"
-        elif device_name:
-            subtitle = f"{ip} • {latency_ms:.0f} ms"
-        elif model and version:
-            subtitle = f"{model} • Android {version} • {latency_ms:.0f} ms"
-        elif model:
-            subtitle = f"{model} • {latency_ms:.0f} ms"
-        else:
+        if not device_name and not model:
             return  # No new info to display
-        
-        # Update the row
-        row.set_title(GLib.markup_escape_text(device_name or ip))
-        row.set_subtitle(GLib.markup_escape_text(subtitle))
+        row.set_title(GLib.markup_escape_text(device_name or model or ip))
+        row.set_subtitle(GLib.markup_escape_text(self._describe(ip, version)))
         
         # Update saved data
         for device in self._discovered_devices:
@@ -538,18 +538,10 @@ class DeviceDialog(Adw.Window):
                 
                 device_name = f"{info.manufacturer} {info.model}"
                 
-                # Find latency from discovered devices
-                latency_ms = 0.0
-                for device in self._discovered_devices:
-                    if device.get("ip") == ip:
-                        latency_ms = device.get("latency_ms", 0.0)
-                        break
-                
                 # Update UI
                 GLib.idle_add(
                     self._update_device_row,
                     ip,
-                    latency_ms,
                     info.model,
                     info.version,
                     device_name
@@ -651,15 +643,6 @@ class DeviceDialog(Adw.Window):
 
         # Connect silently in the background
         
-        def on_connect_done() -> None:
-            # Close the dialog when connection is established
-            # We need to check if the device is actually connected
-            if self._parent._adb and self._parent._adb.connected:
-                self.close()
-            else:
-                # If connection failed, reset the button
-                self._reset_pairing_state()
-
         # Use _connect_ip with silent=True
         self._parent._connect_ip(ip, silent=True, protocol="adb")
         

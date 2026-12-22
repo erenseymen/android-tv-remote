@@ -16,6 +16,8 @@ gi.require_version("Gdk", "4.0")
 
 from gi.repository import Adw, Gdk, Gtk  # noqa: E402
 
+from .. import __version__  # noqa: E402
+
 
 class InfoDialog(Adw.Window):
     """A modal dialog showing setup instructions for Android TV."""
@@ -50,12 +52,28 @@ class InfoDialog(Adw.Window):
             return True
         return False
 
+    def _on_about_clicked(self, *_args) -> None:
+        about = Adw.AboutDialog(
+            application_name="TV Remote",
+            application_icon="io.github.erenseymen.android-tv-remote",
+            version=__version__,
+            developer_name="Eren Seymen",
+            license_type=Gtk.License.GPL_3_0,
+            website="https://github.com/erenseymen/android-tv-remote",
+            issue_url="https://github.com/erenseymen/android-tv-remote/issues",
+        )
+        about.present(self)
+
     def _build_ui(self) -> None:
         toolbar_view = Adw.ToolbarView()
         self.set_content(toolbar_view)
 
         header = Adw.HeaderBar()
         toolbar_view.add_top_bar(header)
+
+        about_btn = Gtk.Button(label="About")
+        about_btn.connect("clicked", self._on_about_clicked)
+        header.pack_end(about_btn)
 
         # Content
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24)
@@ -83,7 +101,7 @@ class InfoDialog(Adw.Window):
         # Advanced setup: ADB (more features)
         instructions_group = Adw.PreferencesGroup(
             title="Advanced Setup (ADB)",
-            description="Optional. Adds now-playing info, device details and low-latency input via scrcpy. Used automatically when port 5555 is open. Switch between ADB and PIN pairing any time in 'Manage devices'."
+            description="PIN pairing is enough for remote control. ADB adds now-playing info, device details and low-latency input via scrcpy. Used automatically when port 5555 is open. Switch between ADB and PIN pairing any time in 'Manage devices'."
         )
         
         setup_steps = [

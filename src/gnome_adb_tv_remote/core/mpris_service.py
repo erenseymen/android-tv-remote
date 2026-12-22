@@ -24,8 +24,9 @@ from gi.repository import Gio, GLib
 
 logger = logging.getLogger(__name__)
 
-# D-Bus bus name for our MPRIS player
-MPRIS_BUS_NAME = "org.mpris.MediaPlayer2.AndroidTVRemote"
+# D-Bus bus name for our MPRIS player. Flatpak lets an app own
+# org.mpris.MediaPlayer2.<app id> without any extra permission.
+MPRIS_BUS_NAME = "org.mpris.MediaPlayer2.io.github.erenseymen.android-tv-remote"
 MPRIS_OBJECT_PATH = "/org/mpris/MediaPlayer2"
 
 # MPRIS interface definitions
@@ -256,6 +257,8 @@ class MprisService:
         self._device_name = device_name
         if not connected:
             self._playback_status = "Stopped"
+            self._track_title = self._track_artist = self._track_album = None
+            self._position_us = 0
         
         self._emit_properties_changed("org.mpris.MediaPlayer2.Player", {
             "CanControl": GLib.Variant("b", self._can_control),

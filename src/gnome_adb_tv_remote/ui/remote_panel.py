@@ -226,9 +226,6 @@ class RemotePanel(Gtk.Box):
         self._volume_max: int = 15  # Will be updated from device
         self._on_volume_change = None  # Callback for volume changes
         self._updating_slider = False  # Prevent feedback loops
-        self._volume_max: int = 15  # Will be updated from device
-        self._on_volume_change = None  # Callback for volume changes
-        self._updating_slider = False  # Prevent feedback loops
         self._is_muted: bool = False  # Track mute state for UI toggle
         self._volume_initialized: bool = False  # Track if volume has been fetched from device
         
@@ -541,6 +538,11 @@ class RemotePanel(Gtk.Box):
             Gdk.KEY_Down: "KEYCODE_DPAD_DOWN",
             Gdk.KEY_Left: "KEYCODE_DPAD_LEFT",
             Gdk.KEY_Right: "KEYCODE_DPAD_RIGHT",
+            # Numpad arrows (Num Lock off); with Num Lock on they type digits
+            Gdk.KEY_KP_Up: "KEYCODE_DPAD_UP",
+            Gdk.KEY_KP_Down: "KEYCODE_DPAD_DOWN",
+            Gdk.KEY_KP_Left: "KEYCODE_DPAD_LEFT",
+            Gdk.KEY_KP_Right: "KEYCODE_DPAD_RIGHT",
         }
         if keyval in arrow_keymap:
             if self._on_keyevent:
@@ -703,7 +705,7 @@ class RemotePanel(Gtk.Box):
     def _on_key_repeat_tick(self) -> bool:
         """Called on each repeat interval to send the key event."""
         if self._key_repeat_keycode and self._on_keyevent:
-            self._on_keyevent(self._key_repeat_keycode)
+            self._on_keyevent(self._key_repeat_keycode, repeat=True)
             return True  # Continue repeating
         return False  # Stop if no keycode (shouldn't happen)
     
@@ -913,46 +915,6 @@ class RemotePanel(Gtk.Box):
         # Store references
         self._notifications_button = btn
         self._notifications_shortcut_label = shortcut_label
-
-    def _add_action_button(self, label: str, col: int, row: int, icon_name: str | None = None, callback=None) -> Gtk.Button:
-        """Add a button that calls a callback when clicked (not a keycode).
-        
-        Args:
-            label: Button tooltip/label.
-            col: Grid column.
-            row: Grid row.
-            icon_name: Optional icon name.
-            callback: Function to call when clicked.
-            
-        Returns:
-            The created button.
-        """
-        btn = Gtk.Button()
-        btn.add_css_class("remote-button")
-        btn.set_hexpand(True)
-        btn.set_vexpand(True)
-        btn.set_tooltip_text(label)
-        if callback:
-            btn.connect("clicked", lambda *_: callback())
-        
-        # Create vertical box for icon and label
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-        box.set_valign(Gtk.Align.CENTER)
-        box.set_halign(Gtk.Align.CENTER)
-        
-        if icon_name:
-            image = create_icon(icon_name)
-            box.append(image)
-        
-        # Add text label below icon
-        text_label = Gtk.Label(label=label)
-        text_label.add_css_class("caption")
-        box.append(text_label)
-        
-        btn.set_child(box)
-        self._grid.attach(btn, col, row, 1, 1)
-        
-        return btn
 
     def _create_media_controls_section(self) -> None:
         """Create the media controls section with now playing bar and playback/volume controls."""
@@ -1297,6 +1259,14 @@ class RemotePanel(Gtk.Box):
             artist: Artist/channel name.
             playback_status: One of "Playing", "Paused", "Stopped".
         """
+        # The button shows what pressing it does. Update it first: it must not
+        # keep showing "pause" after playback stops.
+        if self._play_pause_icon:
+            self._play_pause_icon.set_from_icon_name(
+                "media-playback-pause-symbolic" if playback_status == "Playing"
+                else "media-playback-start-symbolic"
+            )
+
         if not title or playback_status == "Stopped":
             self._now_playing_box.set_visible(False)
             return
@@ -1310,20 +1280,6 @@ class RemotePanel(Gtk.Box):
             self._now_playing_artist.set_visible(True)
         else:
             self._now_playing_artist.set_visible(False)
-        
-        # Update Play/Pause button icon based on playback status
-        if playback_status == "Playing":
-            # Update Play/Pause button to show Pause icon when playing
-            if self._play_pause_icon and isinstance(self._play_pause_icon, Gtk.Image):
-                self._play_pause_icon.set_from_icon_name("media-playback-pause-symbolic")
-        elif playback_status == "Paused":
-            # Update Play/Pause button to show Play icon when paused
-            if self._play_pause_icon and isinstance(self._play_pause_icon, Gtk.Image):
-                self._play_pause_icon.set_from_icon_name("media-playback-start-symbolic")
-        else:
-            # When stopped, show Play icon
-            if self._play_pause_icon and isinstance(self._play_pause_icon, Gtk.Image):
-                self._play_pause_icon.set_from_icon_name("media-playback-start-symbolic")
         
         # Set tooltip with full info (shown on hover)
         tooltip = title

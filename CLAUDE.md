@@ -8,7 +8,7 @@
 ## Testing against a device
 - `ADB_VENDOR_KEYS=~/.var/app/io.github.erenseymen.android-tv-remote/config/android-tv-remote/adb/adbkey adb connect <ip>:5555` - reuse the app's already-authorized key, so the TV shows no new prompt
 - Run `adb kill-server` before starting the app again
-- MPRIS: `gdbus call --session -d org.mpris.MediaPlayer2.AndroidTVRemote -o /org/mpris/MediaPlayer2 -m org.freedesktop.DBus.Properties.GetAll org.mpris.MediaPlayer2.Player`
+- MPRIS: `gdbus call --session -d org.mpris.MediaPlayer2.io.github.erenseymen.android-tv-remote -o /org/mpris/MediaPlayer2 -m org.freedesktop.DBus.Properties.GetAll org.mpris.MediaPlayer2.Player`
 
 ## Gotchas
 - `dumpsys` output format differs between Android versions (e.g. `state=3` vs `state=PLAYING(3)` on Android 14); keep parsers tolerant and check them against real dumps from old and new devices

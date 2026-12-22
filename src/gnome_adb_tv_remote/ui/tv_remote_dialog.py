@@ -18,7 +18,12 @@ gi.require_version("Gdk", "4.0")
 
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
-from .preferences_dialog import get_action_tooltip, _load_shortcuts_dict  # noqa: E402
+from .preferences_dialog import (  # noqa: E402
+    ACTION_LABELS,
+    _load_shortcuts_dict,
+    gdk_name_to_keyval,
+    get_action_tooltip,
+)
 from .ui_utils import create_icon, flash_button  # noqa: E402
 from ..core.adb_client import DeviceInfo  # noqa: E402
 
@@ -37,13 +42,16 @@ button.tv-remote-button image {
 }
 """
 
-# D-pad keycodes
-DPAD_KEYCODES = {
+# Keycodes that can be sent to the TV from this dialog, with their shortcut actions
+KEYCODE_ACTIONS = {
     "KEYCODE_DPAD_UP": "dpad-up",
     "KEYCODE_DPAD_DOWN": "dpad-down",
     "KEYCODE_DPAD_LEFT": "dpad-left",
     "KEYCODE_DPAD_RIGHT": "dpad-right",
     "KEYCODE_DPAD_CENTER": "dpad-center",
+    "KEYCODE_VOLUME_DOWN": "volume-down",
+    "KEYCODE_VOLUME_MUTE": "volume-mute",
+    "KEYCODE_VOLUME_UP": "volume-up",
 }
 
 
@@ -68,7 +76,7 @@ class TvRemoteDialog(Adw.Window):
         self._selection_made = False  # Track if OK/Select was pressed (to avoid re-sending TV_INPUT on close)
         
         self._build_ui()
-        self._load_dpad_shortcuts()
+        self._load_shortcuts()
         
         # Send Input command immediately via scrcpy
         if self._tv_scrcpy and self._tv_scrcpy.connected:
@@ -99,7 +107,6 @@ class TvRemoteDialog(Adw.Window):
             return True
         
         # Check for Back key (Q) - closes the dialog (Input signal will be sent in _on_close_request)
-        from .preferences_dialog import ACTION_TO_KEYCODE, gdk_name_to_keyval, _load_shortcuts_dict
         shortcuts = _load_shortcuts_dict(self._settings)
         back_keys = shortcuts.get("back", [])
         for key_name in back_keys:
@@ -108,11 +115,11 @@ class TvRemoteDialog(Adw.Window):
                 self.close()
                 return True
         
-        # Handle d-pad shortcuts
+        # Handle d-pad and volume shortcuts
         lower_keyval = Gdk.keyval_to_lower(keyval)
         keycode = self._key_map.get(keyval) or self._key_map.get(lower_keyval)
         
-        if keycode and keycode in DPAD_KEYCODES:
+        if keycode:
             # If OK/Select (KEYCODE_DPAD_CENTER), close dialog after sending command
             if keycode == "KEYCODE_DPAD_CENTER":
                 # Mark that a selection was made (so we don't re-send TV_INPUT on close)
@@ -133,57 +140,23 @@ class TvRemoteDialog(Adw.Window):
         
         return False
 
-    def _load_dpad_shortcuts(self) -> None:
-        """Load d-pad keyboard shortcuts from settings."""
-        from .preferences_dialog import ACTION_TO_KEYCODE, gdk_name_to_keyval
-        
+    def _load_shortcuts(self) -> None:
+        """Load the d-pad and volume keyboard shortcuts from settings."""
         shortcuts = _load_shortcuts_dict(self._settings)
-        
-        # Build keyval -> keycode mapping for d-pad only
         self._key_map = {}
-        dpad_actions = ["dpad-up", "dpad-down", "dpad-left", "dpad-right", "dpad-center"]
-        
-        for action in dpad_actions:
-            keycode = ACTION_TO_KEYCODE.get(action)
-            if keycode is None:
-                continue
-            key_names = shortcuts.get(action, [])
-            for key_name in key_names:
+        for keycode, action in KEYCODE_ACTIONS.items():
+            for key_name in shortcuts.get(action, []):
                 keyval = gdk_name_to_keyval(key_name)
                 if keyval is not None:
                     self._key_map[keyval] = keycode
 
     def _update_button_tooltips(self) -> None:
         """Update button tooltips with keyboard shortcuts."""
-        from .preferences_dialog import get_action_tooltip
-        
-        # Mapping from keycode to action name
-        keycode_to_action = {
-            "KEYCODE_DPAD_UP": "dpad-up",
-            "KEYCODE_DPAD_DOWN": "dpad-down",
-            "KEYCODE_DPAD_LEFT": "dpad-left",
-            "KEYCODE_DPAD_RIGHT": "dpad-right",
-            "KEYCODE_DPAD_CENTER": "dpad-center",
-        }
-        
-        # Human-readable names
-        keycode_to_label = {
-            "KEYCODE_DPAD_UP": "Up",
-            "KEYCODE_DPAD_DOWN": "Down",
-            "KEYCODE_DPAD_LEFT": "Left",
-            "KEYCODE_DPAD_RIGHT": "Right",
-            "KEYCODE_DPAD_CENTER": "OK/Select",
-        }
-        
         for keycode, button in self._keycode_buttons.items():
-            action = keycode_to_action.get(keycode)
-            label = keycode_to_label.get(keycode, "")
-            if action:
-                shortcut_text = get_action_tooltip(action, self._settings)
-                if shortcut_text:
-                    button.set_tooltip_text(f"{label}: {shortcut_text}")
-                else:
-                    button.set_tooltip_text(label)
+            action = KEYCODE_ACTIONS[keycode]
+            label = ACTION_LABELS[action]
+            shortcut_text = get_action_tooltip(action, self._settings)
+            button.set_tooltip_text(f"{label}: {shortcut_text}" if shortcut_text else label)
 
     def _send_input_command_to_tv(self) -> None:
         """Send KEYCODE_TV_INPUT command to TV device via scrcpy."""
@@ -233,7 +206,7 @@ class TvRemoteDialog(Adw.Window):
         self.get_style_context().add_provider(css_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
         # Content
-        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         content.set_margin_top(12)
         content.set_margin_bottom(12)
         content.set_margin_start(12)
@@ -259,6 +232,19 @@ class TvRemoteDialog(Adw.Window):
         self._add_key_button("Down", "KEYCODE_DPAD_DOWN", 1, 2, grid, icon_name="keyboard_arrow_down-symbolic.svg")
 
         content.append(grid)
+
+        # Volume of the TV
+        volume_row = Gtk.Box(spacing=8, homogeneous=True)
+        for keycode, icon_name in (
+            ("KEYCODE_VOLUME_DOWN", "audio-volume-low-symbolic"),
+            ("KEYCODE_VOLUME_MUTE", "audio-volume-muted-symbolic"),
+            ("KEYCODE_VOLUME_UP", "audio-volume-high-symbolic"),
+        ):
+            btn = Gtk.Button(child=create_icon(icon_name), height_request=48)
+            btn.connect("clicked", lambda *_, k=keycode: self._on_button_clicked(k))
+            volume_row.append(btn)
+            self._keycode_buttons[keycode] = btn
+        content.append(volume_row)
 
         toolbar_view.set_content(content)
         

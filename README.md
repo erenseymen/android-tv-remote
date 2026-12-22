@@ -27,7 +27,7 @@ A GTK-based remote control for Android TV devices. Pair with a PIN like Google's
     - **Dynamic Dash**: A real-time "Now Playing" dashboard with glassmorphism effects and gradients.
     - **Media Control**: Play/Pause, Previous/Next track with automatic status synchronization.
 - **TV Input Routing**: Dedicated dialog for switching HDMI sources, with smart support for multi-device setups (e.g., controlling TV inputs while connected to a streaming box).
-- **Desktop Integration**: Full MPRIS support for controlling playback from GNOME media widgets, lock screen, and notifications.
+- **Desktop Integration**: Full MPRIS support for controlling playback from your desktop's media widgets, lock screen, and notifications.
 - **Customizable Shortcuts**: All keyboard shortcuts are fully configurable in Preferences.
 
 ## Keyboard Shortcuts
@@ -37,6 +37,7 @@ A GTK-based remote control for Android TV devices. Pair with a PIN like Google's
 | Key | Action |
 | --- | --- |
 | Arrow Keys / **W A S D** | Navigate (Up/Down/Left/Right) — *Supports Hold-to-Repeat* |
+| Numpad **8 2 4 6** / **5** | Navigate / OK (with or without Num Lock) |
 | **Enter** / **E** | OK/Select — *Long Press for Context Menu* |
 | **Esc** / **Q** / **Backspace** | Back |
 | **H** | Home |
@@ -64,6 +65,11 @@ flatpak install flathub io.github.erenseymen.android-tv-remote
 flatpak run io.github.erenseymen.android-tv-remote
 ```
 
+Other packages, maintained by third-party developers:
+
+- Arch Linux (AUR): [android-tv-remote](https://aur.archlinux.org/packages/android-tv-remote)
+- Nix: `android-tv-remote` in nixpkgs
+
 ## Setup
 
 ### Quick setup: PIN pairing
@@ -86,8 +92,8 @@ Adds now-playing info, device details and scrcpy-based input. Used automatically
 
 ## Tested Devices
 
-- [Xiaomi TV Box S (2nd Gen)](https://www.epey.com/medya-oynatici/xiaomi-tv-box-s-2nd-gen.html)
-- [Philips 50PUS7000](https://www.epey.com/televizyon/philips-50pus7000.html)
+- [Xiaomi TV Box S (2nd Gen)](https://www.epey.com/medya-oynatici/xiaomi-tv-box-s-2nd-gen.html) — Android 14
+- [Philips 50PUS7000](https://www.epey.com/televizyon/philips-50pus7000.html) — Android 8.0
 
 ## Development
 

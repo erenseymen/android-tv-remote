@@ -11,7 +11,6 @@ from __future__ import annotations
 import ipaddress
 import socket
 import threading
-import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from typing import Callable
@@ -27,7 +26,6 @@ class ScanProgress:
 class HostFound:
     ip: ipaddress.IPv4Address
     port: int
-    latency_ms: float
 
 
 class SubnetScanner:
@@ -74,12 +72,10 @@ class SubnetScanner:
             for port in self._ports:
                 if cancel_event and cancel_event.is_set():
                     break
-                t0 = time.monotonic()
                 try:
                     with socket.create_connection((str(ip), port), timeout=self._timeout_s):
                         pass
-                    latency_ms = (time.monotonic() - t0) * 1000.0
-                    found.append(HostFound(ip=ip, port=port, latency_ms=latency_ms))
+                    found.append(HostFound(ip=ip, port=port))
                 except (TimeoutError, socket.timeout, OSError):
                     continue
             return found

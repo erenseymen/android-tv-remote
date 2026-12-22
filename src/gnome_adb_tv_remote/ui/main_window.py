@@ -22,13 +22,9 @@ gi.require_version("Gdk", "4.0")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
 from ..core.adb_client import AdbAuthRequiredError, AdbConnectError, AdbTcpClient, DeviceInfo  # noqa: E402
-from ..core.scanner import SubnetScanner, HostFound, ScanProgress  # noqa: E402
+from ..core.scanner import SubnetScanner, HostFound  # noqa: E402
 from ..core.network_info import get_ipv4_interface_networks  # noqa: E402
-from ..core.scrcpy_controller import (  # noqa: E402
-    ScrcpyServerController,
-    ScrcpyConnectionError,
-    ScrcpyError,
-)
+from ..core.scrcpy_controller import ScrcpyServerController  # noqa: E402
 from ..core.atv_remote import (  # noqa: E402
     AtvNotPairedError,
     AtvRemoteClient,
@@ -81,6 +77,16 @@ class MainWindow(Adw.ApplicationWindow):
         self._remote_reconnect_ip: str | None = None
         self._remote_reconnect_attempts = 0
         self._remote_reconnect_timer: int | None = None
+        # Text of the connection status line; None when nothing is in progress
+        self._status: str | None = "Starting…"
+        # When a held key was last sent again (see _on_remote_keyevent)
+        self._last_repeat_time = 0.0
+        # Polled playback states are ignored until then (see _send_media_key)
+        self._media_state_hold_until = 0.0
+        self._media_poll_running = False
+        # Changes whenever the Input TV connection is replaced or dropped, so
+        # results from an earlier attempt can be recognized and discarded
+        self._tv_generation = 0
         # Secondary scrcpy connection for TV Input Routing
         self._tv_adb: AdbTcpClient | None = None
         self._tv_scrcpy: ScrcpyServerController | None = None
@@ -100,7 +106,7 @@ class MainWindow(Adw.ApplicationWindow):
         self._input_hint_shown: bool = False  # "Choose a device" hint shown for this connection
         self._input_device_dialog: InputDeviceDialog | None = None
         self._pending_tv_remote_dialog_ip: str | None = None
-        self._tv_needs_pairing: bool = False  # Input TV rejected our PIN pairing certificate  # IP to open TV remote dialog for after connection
+        self._tv_needs_pairing: bool = False  # Input TV rejected our PIN pairing certificate
         
         # Initialize MPRIS service for desktop media control integration
         self._mpris = MprisService(
@@ -157,6 +163,8 @@ class MainWindow(Adw.ApplicationWindow):
         self._last_volume_change_time: float = 0.0
         self._volume_refresh_timeout_id: int | None = None  # For debounced volume refresh
         
+        # Arrow/volume key being held down, to tell key repeats from new presses
+        self._held_keyval: int | None = None
         # Keyboard long-press state (for shortcuts)
         self._kb_long_press_timer_id: int | None = None
         self._kb_long_press_keyval: int | None = None
@@ -266,9 +274,14 @@ class MainWindow(Adw.ApplicationWindow):
 
         # Preferences button
         prefs_btn = Gtk.Button(icon_name="preferences-system-symbolic")
-        prefs_btn.set_tooltip_text("Configure Shortcuts")
+        prefs_btn.set_tooltip_text("Preferences")
         prefs_btn.connect("clicked", self._on_preferences_clicked)
         header.pack_end(prefs_btn)
+
+        # Offers to reconnect while disconnected
+        self._reconnect_banner = Adw.Banner(title="Not connected", button_label="Reconnect")
+        self._reconnect_banner.connect("button-clicked", self._on_reconnect_clicked)
+        toolbar_view.add_top_bar(self._reconnect_banner)
 
         # Content (remote)
         self._remote_panel = RemotePanel()
@@ -313,244 +326,160 @@ class MainWindow(Adw.ApplicationWindow):
             # Automatically attempt connection after UI is fully initialized
             GLib.idle_add(lambda: (self._connect_ip_with_discovery_fallback(last_ip), False)[1])
     
+    def _on_reconnect_clicked(self, *_args) -> None:
+        self._cancel_remote_reconnect()
+        self._connect_ip_with_discovery_fallback(self._settings.get_string("last-connected-ip"))
+
+    def _set_status(self, status: str | None) -> None:
+        """Show what the connection is doing, or None when nothing is in progress."""
+        self._status = status
+        self._remote_panel.set_connection_status(status)
+        self._update_reconnect_banner()
+
+    def _update_reconnect_banner(self) -> None:
+        self._reconnect_banner.set_revealed(
+            not self._connected_ip
+            and not self._status
+            and bool(self._settings.get_string("last-connected-ip"))
+        )
+
+    def _saved_model(self, key: str) -> str | None:
+        """A device model from the settings, or None if it isn't really known."""
+        model = self._settings.get_string(key)
+        return None if model in ("", "Android TV", "Android Device") else model
+
     def _connect_ip_with_discovery_fallback(self, ip: str) -> None:
-        """Attempt to connect to IP, falling back to IP discovery on failure.
-        
-        This is used for auto-connect on startup. If the saved IP is no longer
-        reachable or a different device is at that IP, we scan the network to
-        find paired devices that may have changed IP addresses.
+        """Connect to the last device, wherever it is on the network.
+
+        If the saved IP is unreachable or now belongs to another device, the
+        network is scanned for the device by its model name.
         """
-        if not ip:
-            return
-        
-        if self._connect_thread:
+        if not ip or self._connect_thread:
             return
 
-        # Devices paired with PIN are reconnected over the remote protocol directly.
-        if self._settings.get_string("last-connection-protocol") == "remote":
-            self._connect_ip(ip, silent=True, protocol="remote")
-            return
-
+        protocol = self._settings.get_string("last-connection-protocol")
+        expected_model = self._saved_model("last-connected-device-model")
         self._connect_silent = True
-        self._remote_panel.set_connection_status("Connecting…")
-        client = AdbTcpClient(ip, port=5555, timeout_s=8.0)
-        
-        # Get expected device model from settings
-        expected_model = self._settings.get_string("last-connected-device-model") or None
-        
+        self._set_status("Connecting…")
+
+        def discover() -> None:
+            GLib.idle_add(self._start_last_device_discovery, ip, expected_model, protocol)
+
+        def is_other_device(model: str | None) -> bool:
+            if expected_model and model and model != expected_model:
+                logger.info(f"{ip} is now '{model}', not '{expected_model}'")
+                return True
+            return False
+
+        def remote_worker() -> None:
+            if not is_port_open(ip, REMOTE_PORT, timeout_s=3.0) or is_other_device(probe_device_model(ip)):
+                discover()
+                return
+            self._connect_remote_worker(ip)
+
+        def adb_worker() -> None:
+            client = AdbTcpClient(ip, port=5555, timeout_s=8.0)
+            try:
+                client.connect()
+                device_info = client.get_device_info()
+            except Exception as e:
+                logger.info(f"Could not connect to {ip}: {e}")
+                client.disconnect()
+                discover()
+                return
+            if is_other_device(device_info.model):
+                client.disconnect()
+                discover()
+                return
+            GLib.idle_add(self._on_connect_success_ui, ip, client, device_info)
+
         def worker() -> None:
             try:
-                try:
-                    client.connect()
-                    device_info = client.get_device_info()
-                except (AdbAuthRequiredError, AdbConnectError, Exception):
-                    # Connection failed - start IP discovery in background
-                    GLib.idle_add(self._on_auto_connect_failed_start_discovery)
-                    return
-                
-                # Verify device model matches expected device
-                if expected_model and device_info.model != expected_model:
-                    logger.info(
-                        f"Device model mismatch: expected '{expected_model}', "
-                        f"got '{device_info.model}'. Starting discovery."
-                    )
-                    try:
-                        client.disconnect()
-                    except Exception:
-                        pass
-                    GLib.idle_add(self._on_auto_connect_failed_start_discovery)
-                    return
-                
-                GLib.idle_add(self._on_connect_success_ui, ip, client, device_info)
+                remote_worker() if protocol == "remote" else adb_worker()
             finally:
                 GLib.idle_add(self._on_connect_done_ui)
-        
-        self._connect_thread = threading.Thread(target=worker, name="adb-auto-connect", daemon=True)
+
+        self._connect_thread = threading.Thread(target=worker, name="auto-connect", daemon=True)
         self._connect_thread.start()
-    
-    def _on_auto_connect_failed_start_discovery(self) -> None:
-        """Called when auto-connect fails. Starts network discovery to find paired devices."""
+
+    def _start_last_device_discovery(self, old_ip: str, model: str | None, protocol: str) -> bool:
+        """Look for the last device at another IP address."""
         self._connect_thread = None
-        self._connect_silent = False
-        self._remote_panel.set_connection_status("Searching for device…")
-        logger.info("Auto-connect failed, starting network discovery for paired devices")
-        
-        # Start discovery in background thread
-        threading.Thread(
-            target=self._discover_and_update_device_ips,
-            name="ip-discovery",
-            daemon=True
-        ).start()
-    
-    def _discover_and_update_device_ips(self) -> None:
-        """Scan network for paired devices and update stored IPs.
-        
-        This runs in a background thread. It:
-        1. Scans for devices with ADB port open
-        2. Checks which ones are paired using is_paired_silent
-        3. Gets device info for paired devices
-        4. Matches device models with stored settings
-        5. Updates both last-connected-ip and tv-ip if their devices are found
-        6. Attempts to connect to the previously saved device
+        if not model:
+            self._set_status(None)
+            return False
+        self._set_status("Searching for device…")
+
+        def worker() -> None:
+            ip = self._find_device_ip(model, protocol)
+            GLib.idle_add(self._on_last_device_discovery_done, ip, old_ip, model, protocol)
+
+        threading.Thread(target=worker, name="ip-discovery", daemon=True).start()
+        return False
+
+    def _on_last_device_discovery_done(self, ip: str | None, old_ip: str, model: str, protocol: str) -> bool:
+        if self._connected_ip or self._connect_thread or self._pairing_flow:
+            return False  # the user connected to something meanwhile
+        self._set_status(None)
+        if not ip:
+            logger.info(f"'{model}' was not found on the network")
+            return False
+        self._update_stored_ip(model, old_ip, ip)
+        self._connect_ip(ip, silent=True, protocol=protocol)
+        return False
+
+    def _find_device_ip(self, model: str, protocol: str) -> str | None:
+        """Scan the network for a device by model name. Blocking.
+
+        Only finds devices this computer is already paired with, so nothing
+        is shown on other TVs.
         """
-        # Load stored device info for updating IP-to-model mapping
-        stored_devices_json = self._settings.get_string("discovered-devices")
-        stored_devices: list[dict] = []
-        try:
-            if stored_devices_json:
-                stored_devices = json.loads(stored_devices_json)
-        except Exception:
-            pass
-        
-        # Get device models directly from settings
-        last_ip = self._settings.get_string("last-connected-ip")
-        last_device_model = self._settings.get_string("last-connected-device-model") or None
-        
-        tv_ip = self._settings.get_string("tv-ip")
-        tv_device_model = self._settings.get_string("tv-device-model") or None
-        
-        # Get networks to scan
+        remote = protocol == "remote"
         nets = [n.network for n in get_ipv4_interface_networks(limit_to_slash24_if_broader=True)]
-        if not nets:
-            GLib.idle_add(self._on_discovery_complete, None, None, "No networks found")
-            return
-        
-        # Scan for devices
-        scanner = SubnetScanner(port=5555, timeout_s=0.35, concurrency=256)
-        found_hosts: list[HostFound] = []
-        
-        def on_found(host: HostFound) -> None:
-            found_hosts.append(host)
-        
+        found: list[HostFound] = []
         try:
-            scanner.scan(nets, on_found=on_found)
+            scanner = SubnetScanner(port=REMOTE_PORT if remote else 5555, timeout_s=0.35, concurrency=256)
+            scanner.scan(nets, on_found=found.append)
         except Exception as e:
             logger.error(f"Network scan failed: {e}")
-            GLib.idle_add(self._on_discovery_complete, None, None, "Scan failed")
-            return
-        
-        if not found_hosts:
-            GLib.idle_add(self._on_discovery_complete, None, None, "No devices found")
-            return
-        
-        # Check each found device for pairing status and get device info
-        paired_devices: list[dict] = []
-        new_ip_for_last_device: str | None = None
-        new_ip_for_tv_device: str | None = None
-        
-        for host in found_hosts:
+
+        for host in found:
             ip = str(host.ip)
-            try:
+            if remote:
+                # The pairing port's certificate names the model; no pairing needed.
+                found_model = probe_device_model(ip)
+            else:
                 client = AdbTcpClient(ip, port=5555, timeout_s=3.0)
-                if not client.is_paired_silent():
-                    continue
-                
-                # Device is paired - get its info
                 try:
+                    if not client.is_paired_silent():
+                        continue
                     client.connect()
-                    device_info = client.get_device_info()
+                    found_model = client.get_device_info().model
+                except Exception as e:
+                    logger.debug(f"Failed to check device at {ip}: {e}")
+                    continue
+                finally:
                     client.disconnect()
-                except Exception:
-                    device_info = None
-                
-                device_data = {
-                    "ip": ip,
-                    "latency_ms": host.latency_ms,
-                    "model": device_info.model if device_info else None,
-                    "version": device_info.version if device_info else None,
-                }
-                paired_devices.append(device_data)
-                
-                # Check if this matches our last connected device
-                if last_device_model and device_info and device_info.model == last_device_model:
-                    new_ip_for_last_device = ip
-                    logger.info(f"Found main device '{last_device_model}' at new IP: {ip}")
-                
-                # Check if this matches our TV device
-                if tv_device_model and device_info and device_info.model == tv_device_model:
-                    new_ip_for_tv_device = ip
-                    logger.info(f"Found TV device '{tv_device_model}' at new IP: {ip}")
-                
-            except Exception as e:
-                logger.debug(f"Failed to check device at {ip}: {e}")
-                continue
-        
-        # Update stored devices with new IP addresses
-        if paired_devices:
-            # Build a map of model -> new IP from paired devices
-            model_to_new_ip: dict[str, str] = {}
-            for pd in paired_devices:
-                if pd.get("model"):
-                    model_to_new_ip[pd["model"]] = pd["ip"]
-            
-            # Update stored devices
-            updated_devices: list[dict] = []
-            for stored_dev in stored_devices:
-                stored_model = stored_dev.get("model")
-                if stored_model and stored_model in model_to_new_ip:
-                    # Update IP
-                    stored_dev["ip"] = model_to_new_ip[stored_model]
-                    # Find latency from paired_devices
-                    for pd in paired_devices:
-                        if pd.get("model") == stored_model:
-                            stored_dev["latency_ms"] = pd.get("latency_ms", 0)
-                            break
-                updated_devices.append(stored_dev)
-            
-            # Also add any new paired devices not in stored list
-            stored_models = {d.get("model") for d in stored_devices if d.get("model")}
-            for pd in paired_devices:
-                if pd.get("model") and pd["model"] not in stored_models:
-                    updated_devices.append(pd)
-            
-            # Save updated devices - wrap in function that returns False to prevent GLib loop
-            def save_devices():
-                self._settings.set_string("discovered-devices", json.dumps(updated_devices))
-                return False
-            GLib.idle_add(save_devices)
-        
-        # Update TV IP if found at new address
-        # Set flag to prevent _on_tv_ip_setting_changed from triggering reconnection loop
-        if new_ip_for_tv_device and new_ip_for_tv_device != tv_ip:
-            def update_tv_ip(new_tv_ip: str) -> None:
-                self._ip_discovery_in_progress = True
-                self._settings.set_string("tv-ip", new_tv_ip)
-                self._ip_discovery_in_progress = False
-                return False  # For GLib.idle_add compatibility
-            GLib.idle_add(update_tv_ip, new_ip_for_tv_device)
-            logger.info(f"Updated tv-ip from {tv_ip} to {new_ip_for_tv_device}")
-        
-        # If we found the last connected device at a new IP, update and connect
-        if new_ip_for_last_device and new_ip_for_last_device != last_ip:
-            GLib.idle_add(self._save_last_device, new_ip_for_last_device)
-            GLib.idle_add(self._on_discovery_complete, new_ip_for_last_device, new_ip_for_tv_device, None)
-        elif paired_devices:
-            # Connect to first available paired device
-            first_ip = paired_devices[0]["ip"]
-            GLib.idle_add(self._on_discovery_complete, first_ip, new_ip_for_tv_device, None)
-        else:
-            GLib.idle_add(self._on_discovery_complete, None, new_ip_for_tv_device, "No paired devices found")
-    
-    def _on_discovery_complete(self, found_ip: str | None, found_tv_ip: str | None, error_msg: str | None) -> None:
-        """Called when IP discovery completes.
-        
-        Args:
-            found_ip: New IP for main device (last-connected-ip)
-            found_tv_ip: New IP for TV device (tv-ip)
-            error_msg: Error message if discovery failed
-        """
-        self._remote_panel.set_connection_status(None)
-        
-        if error_msg:
-            logger.info(f"IP discovery: {error_msg}")
+            if found_model == model:
+                logger.info(f"Found '{model}' at {ip}")
+                return ip
+        return None
+
+    def _load_stored_devices(self) -> list[dict]:
+        try:
+            return json.loads(self._settings.get_string("discovered-devices") or "[]")
+        except ValueError:
+            return []
+
+    def _update_stored_ip(self, model: str, old_ip: str, new_ip: str) -> None:
+        """Move a device in the saved device list to its new IP address."""
+        if old_ip == new_ip:
             return
-        
-        if found_tv_ip:
-            logger.info(f"IP discovery updated TV device IP to {found_tv_ip}")
-        
-        if found_ip:
-            logger.info(f"IP discovery found device at {found_ip}, connecting...")
-            self._connect_ip(found_ip, silent=False)
+        devices = [d for d in self._load_stored_devices() if d.get("ip") != new_ip]
+        for device in devices:
+            if device.get("ip") == old_ip and device.get("model") in (None, model):
+                device["ip"] = new_ip
+        self._settings.set_string("discovered-devices", json.dumps(devices))
 
     def _save_last_device(self, ip: str, device_info: DeviceInfo | None = None) -> None:
         """Save the successfully connected device info to settings.
@@ -583,34 +512,33 @@ class MainWindow(Adw.ApplicationWindow):
         self._remote_panel.set_sensitive(connected and scrcpy_ready)
         if not connected:
             self._remote_panel.update_device_info(None, None)
-            # Cleanup scrcpy when disconnected
-            if self._scrcpy:
-                try:
-                    self._scrcpy.disconnect()
-                except Exception:
-                    pass
-                self._scrcpy = None
-            # Also cleanup TV scrcpy if exists
-            if self._tv_scrcpy:
-                try:
-                    self._tv_scrcpy.disconnect()
-                except Exception:
-                    pass
-                self._tv_scrcpy = None
-            if self._tv_adb:
-                try:
-                    self._tv_adb.disconnect()
-                except Exception:
-                    pass
-                self._tv_adb = None
-            if self._remote_client:
-                try:
-                    self._remote_client.disconnect()
-                except Exception:
-                    pass
-                self._remote_client = None
+            self._stop_mpris_media_polling()
+            self._mpris.set_device_connected(False)
+            self._remote_panel.update_now_playing(playback_status="Stopped")
+            self._tv_generation += 1
+            self._close_in_background(
+                self._scrcpy, self._remote_client, self._adb, self._tv_scrcpy, self._tv_adb
+            )
+            self._scrcpy = self._remote_client = self._adb = None
+            self._tv_scrcpy = self._tv_adb = None
+        self._update_reconnect_banner()
         if self._device_dialog:
             self._device_dialog.refresh_current_connection()
+
+    @staticmethod
+    def _close_in_background(*connections) -> None:
+        """Disconnect clients without blocking the UI; a dead connection can take seconds."""
+        open_connections = [c for c in connections if c]
+
+        def worker() -> None:
+            for connection in open_connections:
+                try:
+                    connection.disconnect()
+                except Exception as e:
+                    logger.debug(f"Disconnect failed: {e}")
+
+        if open_connections:
+            threading.Thread(target=worker, name="disconnect", daemon=True).start()
 
     @property
     def connection_protocol(self) -> str | None:
@@ -626,10 +554,6 @@ class MainWindow(Adw.ApplicationWindow):
     def _on_connect_ip_action(self, _action: Gio.SimpleAction, parameter: GLib.Variant) -> None:
         """Handler for the connect_ip action."""
         ip = parameter.get_string()
-        self._connect_ip(ip, silent=False)
-
-    def _connect_ip_address(self, ip: str) -> None:
-        """Called by DeviceDialog to initiate connection."""
         self._connect_ip(ip, silent=False)
 
     def _connect_ip(self, ip: str, *, silent: bool = False, protocol: str | None = None) -> None:
@@ -654,19 +578,12 @@ class MainWindow(Adw.ApplicationWindow):
         # If already connected (to another device, or to this one over the
         # other protocol), disconnect first.
         if self._adb or self._remote_client:
-            self._stop_mpris_media_polling()
-            if self._adb:
-                try:
-                    self._adb.disconnect()
-                except Exception:
-                    pass
-                self._adb = None
             self._set_connected(False)
 
         if not silent:
             self._toast(f"Connecting to {ip}…")
         self._connect_silent = silent
-        self._remote_panel.set_connection_status("Connecting…")
+        self._set_status("Connecting…")
         client = AdbTcpClient(ip, port=5555, timeout_s=8.0)
 
         def worker() -> None:
@@ -709,7 +626,7 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _connect_remote_worker(self, ip: str) -> None:
         """Connect over the Android TV Remote protocol. Runs in the connect thread."""
-        GLib.idle_add(self._remote_panel.set_connection_status, "Connecting…")
+        GLib.idle_add(self._set_status, "Connecting…")
         client = AtvRemoteClient(ip, client_name=remote_client_name())
         try:
             client.connect()
@@ -762,33 +679,35 @@ class MainWindow(Adw.ApplicationWindow):
             return False
         ip = self._connected_ip
         logger.warning(f"Remote protocol connection to {ip} lost")
-        self._remote_client = None
-        self._scrcpy = None
         self._set_connected(False)
-        self._mpris.set_device_connected(False)
-        if ip:
-            # The TV may be briefly off the network (e.g. a box going to standby
-            # when the TV switches away from its HDMI input): keep retrying.
-            self._cancel_remote_reconnect()
-            self._remote_reconnect_ip = ip
-            self._connect_ip(ip, silent=True, protocol="remote")
+        if not ip:
+            return False
+        if not self._settings.get_boolean("auto-reconnect"):
+            self._toast(f"Lost connection to {ip}")
+            return False
+        # The TV may be briefly off the network (e.g. a box going to standby
+        # when the TV switches away from its HDMI input): retry a few times.
+        self._cancel_remote_reconnect()
+        self._remote_reconnect_ip = ip
+        self._connect_ip(ip, silent=True, protocol="remote")
         return False
 
-    _REMOTE_RECONNECT_INTERVAL_S = 5
-    _REMOTE_RECONNECT_MAX_ATTEMPTS = 24  # about two minutes
+    # Waits before each retry; after the last one the user has to reconnect
+    _REMOTE_RECONNECT_DELAYS_S = (5, 15, 30)
 
     def _on_remote_reconnect_failed(self, ip: str) -> bool:
         self._connect_thread = None
         if self._remote_reconnect_ip != ip:
             return False
-        self._remote_reconnect_attempts += 1
-        if self._remote_reconnect_attempts >= self._REMOTE_RECONNECT_MAX_ATTEMPTS:
+        if self._remote_reconnect_attempts >= len(self._REMOTE_RECONNECT_DELAYS_S):
             logger.warning(f"Giving up reconnecting to {ip}")
             self._cancel_remote_reconnect()
-            self._remote_panel.set_connection_status(None)
+            self._set_status(None)
             self._toast(f"Lost connection to {ip}")
             return False
-        self._remote_panel.set_connection_status("Reconnecting…")
+        delay_s = self._REMOTE_RECONNECT_DELAYS_S[self._remote_reconnect_attempts]
+        self._remote_reconnect_attempts += 1
+        self._set_status("Reconnecting…")
 
         def retry() -> bool:
             self._remote_reconnect_timer = None
@@ -796,7 +715,7 @@ class MainWindow(Adw.ApplicationWindow):
                 self._connect_ip(ip, silent=True, protocol="remote")
             return False
 
-        self._remote_reconnect_timer = GLib.timeout_add_seconds(self._REMOTE_RECONNECT_INTERVAL_S, retry)
+        self._remote_reconnect_timer = GLib.timeout_add_seconds(delay_s, retry)
         return False
 
     def _cancel_remote_reconnect(self) -> None:
@@ -823,7 +742,7 @@ class MainWindow(Adw.ApplicationWindow):
         flow = PinPairingFlow(
             self, ip,
             on_finished=on_finished,
-            on_status=self._remote_panel.set_connection_status,
+            on_status=self._set_status,
         )
         self._pairing_flow = flow
         flow.start()
@@ -849,21 +768,31 @@ class MainWindow(Adw.ApplicationWindow):
         This uses direct communication with scrcpy-server on the device,
         which means NO WINDOW is opened - all control happens in the background.
         """
+        adb = self._adb
+
+        def on_connected(scrcpy: ScrcpyServerController) -> bool:
+            if adb is self._adb:
+                self._on_scrcpy_connected(scrcpy)
+            else:
+                self._close_in_background(scrcpy)  # switched to another device meanwhile
+            return False
+
+        def on_failed() -> bool:
+            if adb is self._adb:
+                self._on_scrcpy_unavailable()
+            return False
+
         def worker():
             try:
-                # Pass the AdbTcpClient instance
-                scrcpy = ScrcpyServerController(self._adb)
+                scrcpy = ScrcpyServerController(adb)
                 scrcpy.set_disconnect_handler(
-                    lambda: GLib.idle_add(self._on_scrcpy_disconnected)
+                    lambda: GLib.idle_add(self._on_scrcpy_disconnected, scrcpy)
                 )
                 scrcpy.connect()
-                GLib.idle_add(self._on_scrcpy_connected, scrcpy)
-            except ScrcpyError as e:
-                logger.warning(f"scrcpy-server connection failed: {e}")
-                GLib.idle_add(self._on_scrcpy_unavailable)
+                GLib.idle_add(on_connected, scrcpy)
             except Exception as e:
-                logger.warning(f"scrcpy error: {e}")
-                GLib.idle_add(self._on_scrcpy_unavailable)
+                logger.warning(f"scrcpy-server connection failed: {e}")
+                GLib.idle_add(on_failed)
 
         threading.Thread(target=worker, name="scrcpy-connect", daemon=True).start()
 
@@ -874,22 +803,13 @@ class MainWindow(Adw.ApplicationWindow):
         if self._connected_ip:
             self._remote_panel.set_sensitive(True)
             # Update MPRIS with device connection (get device name if available)
-            device_name = "Android TV"
-            if self._adb:
-                try:
-                    device_info = self._adb.get_device_info()
-                    if device_info and device_info.model:
-                        device_name = device_info.model
-                except Exception:
-                    pass
-            elif self._remote_client and self._remote_client.device_info:
-                device_name = self._remote_client.device_info.model or device_name
+            device_name = self._connected_device_model() or "Android TV"
             self._mpris.set_device_connected(True, device_name)
 
             # Start MPRIS media info polling (every 3 seconds). Needs ADB.
             if self._adb:
                 self._start_mpris_media_polling()
-        self._remote_panel.set_connection_status(None)  # Hide status on success
+        self._set_status(None)  # Hide status on success
         if scrcpy is self._remote_client:
             logger.info("Input ready via Android TV Remote protocol (PIN pairing)")
         else:
@@ -972,17 +892,19 @@ class MainWindow(Adw.ApplicationWindow):
     def _on_scrcpy_unavailable(self) -> None:
         """Called when scrcpy is not available."""
         self._scrcpy = None
-        self._remote_panel.set_connection_status(None)  # Hide status
+        self._set_status(None)  # Hide status
+        self._toast("Could not start the remote control service on the TV")
 
-    def _on_scrcpy_disconnected(self) -> None:
+    def _on_scrcpy_disconnected(self, scrcpy: ScrcpyServerController) -> bool:
         """Called when scrcpy disconnects unexpectedly."""
-        self._scrcpy = None
-        logger.info("scrcpy disconnected")
+        if scrcpy is self._scrcpy:
+            logger.info("scrcpy disconnected")
+            self._handle_connection_drop()
+        return False
 
     def _on_connect_failed_ui(self, msg: str) -> None:
-        self._adb = None
         self._set_connected(False)
-        self._remote_panel.set_connection_status(None)  # Hide status on failure
+        self._set_status(None)  # Hide status on failure
         self._toast(msg)
 
     def _on_connect_done_ui(self) -> None:
@@ -997,39 +919,7 @@ class MainWindow(Adw.ApplicationWindow):
         if self._volume_refresh_timeout_id is not None:
             GLib.source_remove(self._volume_refresh_timeout_id)
             self._volume_refresh_timeout_id = None
-        # Stop MPRIS media polling
-        self._stop_mpris_media_polling()
-        # Disconnect scrcpy first
-        if self._scrcpy:
-            try:
-                self._scrcpy.disconnect()
-            except Exception:
-                pass
-            self._scrcpy = None
-        # Disconnect TV scrcpy if exists
-        if self._tv_scrcpy:
-            try:
-                self._tv_scrcpy.disconnect()
-            except Exception:
-                pass
-            self._tv_scrcpy = None
-        if self._tv_adb:
-            try:
-                self._tv_adb.disconnect()
-            except Exception:
-                pass
-            self._tv_adb = None
-        # Then disconnect ADB
-        if self._adb:
-            try:
-                self._adb.disconnect()
-            except Exception:
-                pass
-            self._adb = None
-        self._remote_client = None
         self._set_connected(False)
-        # Update MPRIS to reflect disconnection
-        self._mpris.set_device_connected(False)
         self._toast("Disconnected from device.")
 
     def _on_key_pressed(self, _controller: Gtk.EventControllerKey, keyval: int, _keycode: int, _state: Gdk.ModifierType) -> bool:
@@ -1078,24 +968,22 @@ class MainWindow(Adw.ApplicationWindow):
             self._on_notifications()
             return True
 
-        # Handle TV Input shortcut (T key) - uses long-press support
-        if keyval in (Gdk.KEY_t, Gdk.KEY_T):
-            if self._tv_scrcpy_required:
-                return True  # Ignore keypress while TV scrcpy is connecting
-            # Start long-press timer for TV Input
-            self._start_kb_long_press_timer(keyval, "KEYCODE_TV_INPUT")
-            return True
-
         # Handle keyboard shortcuts
         # Check original keyval first, then fallback to lower-case (ignores Caps Lock)
         keycode = self._key_map.get(keyval) or self._key_map.get(lower_keyval)
 
         if keycode:
+            if keycode == "KEYCODE_TV_INPUT" and self._tv_scrcpy_required:
+                return True  # Ignore keypress while TV scrcpy is connecting
+
             # D-pad directions: send immediately (they have their own repeat behavior)
             if keycode in ("KEYCODE_DPAD_UP", "KEYCODE_DPAD_DOWN", "KEYCODE_DPAD_LEFT", "KEYCODE_DPAD_RIGHT",
                            "KEYCODE_VOLUME_UP", "KEYCODE_VOLUME_DOWN"):
-                self._remote_panel.flash_button(keycode)
-                self._on_remote_keyevent(keycode)
+                repeat = self._held_keyval == keyval
+                self._held_keyval = keyval
+                if not repeat:
+                    self._remote_panel.flash_button(keycode)
+                self._on_remote_keyevent(keycode, repeat=repeat)
                 return True
             
             # All other keycodes: start long-press timer
@@ -1154,6 +1042,7 @@ class MainWindow(Adw.ApplicationWindow):
         do nothing (the long-press callback already handled it).
         """
         lower_keyval = Gdk.keyval_to_lower(keyval)
+        self._held_keyval = None
         
         # Check if this is the key we're tracking for long-press
         if self._kb_long_press_keyval is None:
@@ -1181,12 +1070,17 @@ class MainWindow(Adw.ApplicationWindow):
             self._remote_panel.flash_button(keycode)
             self._on_remote_keyevent(keycode)
 
-    def _on_remote_keyevent(self, keycode: str) -> None:
+    _KEY_REPEAT_INTERVAL_S = 0.08
+
+    def _on_remote_keyevent(self, keycode: str, *, repeat: bool = False) -> None:
         """Send a key event to the device using scrcpy-server.
 
         Requires scrcpy-server connection for low-latency input (~35-70ms).
         Special handling: If keycode is KEYCODE_TV_INPUT and TV scrcpy is connected,
         send command directly to TV device for faster response.
+
+        Repeats of a held key are dropped rather than queued when the TV can't
+        keep up, so it stops moving as soon as the key is released.
         """
         # Special handling for Input button
         if keycode == "KEYCODE_TV_INPUT":
@@ -1218,6 +1112,12 @@ class MainWindow(Adw.ApplicationWindow):
             self._toast("Device is not connected.")
             return
 
+        if repeat:
+            now = time.monotonic()
+            if scrcpy.busy or now - self._last_repeat_time < self._KEY_REPEAT_INTERVAL_S:
+                return
+            self._last_repeat_time = now
+
         # The TV's remote service ignores KEYCODE_ALL_APPS.
         if keycode == "KEYCODE_ALL_APPS" and scrcpy is self._remote_client:
             self._toast("The Apps button needs an ADB connection.")
@@ -1232,13 +1132,7 @@ class MainWindow(Adw.ApplicationWindow):
             # Optimistically update Play/Pause state in UI and MPRIS
             if keycode == "KEYCODE_MEDIA_PLAY_PAUSE":
                 current = self._mpris._playback_status
-                new_status = "Paused" if current == "Playing" else "Playing"
-                self._mpris.set_playback_status(new_status)
-                self._remote_panel.update_now_playing(
-                    title=self._mpris._track_title,
-                    artist=self._mpris._track_artist,
-                    playback_status=new_status,
-                )
+                self._show_playback_status("Paused" if current == "Playing" else "Playing")
             
             # Update volume state in UI when volume keys are pressed
             if keycode == "KEYCODE_VOLUME_MUTE":
@@ -1400,6 +1294,21 @@ class MainWindow(Adw.ApplicationWindow):
             self._pending_tv_remote_dialog_ip = ip
             self._reconnect_tv()
 
+    def _forget_device(self, ip: str) -> None:
+        """Drop everything saved about a device, disconnecting from it if needed."""
+        settings = self._settings
+        if settings.get_string("last-connected-ip") == ip:
+            for key in ("last-connected-ip", "last-connected-device-name", "last-connected-device-model"):
+                settings.set_string(key, "")
+        if self._remote_reconnect_ip == ip:
+            self._cancel_remote_reconnect()
+            self._set_status(None)
+        if self._connected_ip == ip:
+            self._set_connected(False)
+        if settings.get_string("tv-ip") == ip:
+            self._clear_input_target()
+        self._update_reconnect_banner()
+
     def _clear_input_target(self) -> None:
         """Send the Input button to the connected device again."""
         self._ip_discovery_in_progress = True
@@ -1539,9 +1448,20 @@ class MainWindow(Adw.ApplicationWindow):
         in settings, enabling faster Input button operations.
         """
         # Get expected TV device model for verification
-        expected_tv_model = self._settings.get_string("tv-device-model") or None
+        expected_tv_model = self._saved_model("tv-device-model")
         
         protocol = self._settings.get_string("tv-connection-protocol")
+        generation = self._tv_generation
+
+        def on_ui(callback, *args) -> None:
+            """Run callback on the UI thread, unless this attempt is outdated."""
+            def run() -> bool:
+                if generation == self._tv_generation:
+                    callback(*args)
+                else:
+                    self._close_in_background(*(a for a in args if hasattr(a, "disconnect")))
+                return False
+            GLib.idle_add(run)
 
         def remote_worker():
             client = AtvRemoteClient(tv_ip, client_name=remote_client_name())
@@ -1549,20 +1469,20 @@ class MainWindow(Adw.ApplicationWindow):
                 client.connect()
             except AtvNotPairedError:
                 logger.warning(f"TV {tv_ip} is no longer paired")
-                GLib.idle_add(self._on_tv_not_paired)
+                on_ui(self._on_tv_not_paired)
                 return
             except AtvRemoteError as e:
                 logger.warning(f"TV remote connection failed for {tv_ip}: {e}")
-                GLib.idle_add(self._on_tv_scrcpy_failed)
+                on_ui(self._on_tv_scrcpy_failed)
                 return
             info = client.device_info or DeviceInfo(manufacturer="", model="", version="")
             if expected_tv_model and info.model and info.model != expected_tv_model:
                 logger.info(f"TV device model mismatch: expected '{expected_tv_model}', got '{info.model}'.")
                 client.disconnect()
-                GLib.idle_add(self._on_tv_scrcpy_failed)
+                on_ui(self._on_tv_scrcpy_failed)
                 return
             client.set_disconnect_handler(lambda: GLib.idle_add(self._on_tv_client_lost, client))
-            GLib.idle_add(self._on_tv_scrcpy_connected, tv_ip, None, client, info)
+            on_ui(self._on_tv_scrcpy_connected, tv_ip, None, client, info)
 
         def worker():
             if protocol == "remote":
@@ -1586,17 +1506,17 @@ class MainWindow(Adw.ApplicationWindow):
                         tv_client.disconnect()
                     except Exception:
                         pass
-                    GLib.idle_add(self._on_tv_scrcpy_failed)
+                    on_ui(self._on_tv_scrcpy_failed)
                     return
                 
                 # Create scrcpy controller for TV
                 tv_scrcpy = ScrcpyServerController(tv_client)
                 tv_scrcpy.connect()
                 
-                GLib.idle_add(self._on_tv_scrcpy_connected, tv_ip, tv_client, tv_scrcpy, tv_device_info)
+                on_ui(self._on_tv_scrcpy_connected, tv_ip, tv_client, tv_scrcpy, tv_device_info)
             except Exception as e:
                 logger.warning(f"TV scrcpy connection failed for {tv_ip}: {e}")
-                GLib.idle_add(self._on_tv_scrcpy_failed)
+                on_ui(self._on_tv_scrcpy_failed)
         
         threading.Thread(target=worker, name="tv-scrcpy-connect", daemon=True).start()
     
@@ -1645,14 +1565,8 @@ class MainWindow(Adw.ApplicationWindow):
             ip: The TV device's IP address.
             device_info: Device info containing model, version, etc.
         """
-        stored_devices_json = self._settings.get_string("discovered-devices")
-        stored_devices: list[dict] = []
-        try:
-            if stored_devices_json:
-                stored_devices = json.loads(stored_devices_json)
-        except Exception:
-            pass
-        
+        stored_devices = self._load_stored_devices()
+
         # Check if this IP already exists in stored devices
         found = False
         for dev in stored_devices:
@@ -1670,7 +1584,6 @@ class MainWindow(Adw.ApplicationWindow):
                 "ip": ip,
                 "model": device_info.model,
                 "version": device_info.version,
-                "latency_ms": 0,  # Unknown latency
             })
         
         # Save updated devices
@@ -1718,129 +1631,27 @@ class MainWindow(Adw.ApplicationWindow):
         self._remote_panel.set_input_button_sensitive(False)
         self._remote_panel.set_input_target(self._tv_display_name(), status="searching…")
         
-        # Start discovery in background thread
-        threading.Thread(
-            target=self._discover_tv_device_ip,
-            name="tv-ip-discovery",
-            daemon=True
-        ).start()
-    
-    def _discover_tv_device_ip(self) -> None:
-        """Scan network to find the TV device's new IP address.
-        
-        This runs in a background thread. It:
-        1. Gets the stored TV device model from settings
-        2. Scans for devices with ADB port open
-        3. Checks which ones are paired and matches the TV device model
-        4. Updates tv-ip setting and retries connection
-        """
-        # Load stored device info to get TV device model
-        stored_devices_json = self._settings.get_string("discovered-devices")
-        stored_devices: list[dict] = []
-        try:
-            if stored_devices_json:
-                stored_devices = json.loads(stored_devices_json)
-        except Exception:
-            pass
-        
-        # Get TV IP device's model (if we have it stored)
-        tv_ip = self._settings.get_string("tv-ip")
-        tv_device_model: str | None = None
-        if tv_ip:
-            for dev in stored_devices:
-                if dev.get("ip") == tv_ip:
-                    tv_device_model = dev.get("model")
-                    break
-        
-        tv_device_model = tv_device_model or self._settings.get_string("tv-device-model") or None
-        remote = self._settings.get_string("tv-connection-protocol") == "remote"
-        if not tv_device_model:
-            logger.warning("Cannot discover TV device - no model info stored")
-            GLib.idle_add(self._on_tv_discovery_complete, None)
-            return
-        
-        # Get networks to scan
-        nets = [n.network for n in get_ipv4_interface_networks(limit_to_slash24_if_broader=True)]
-        if not nets:
-            logger.warning("No networks found for TV device discovery")
-            GLib.idle_add(self._on_tv_discovery_complete, None)
-            return
-        
-        # Scan for devices
-        scanner = SubnetScanner(port=REMOTE_PORT if remote else 5555, timeout_s=0.35, concurrency=256)
-        found_hosts: list[HostFound] = []
-        
-        def on_found(host: HostFound) -> None:
-            found_hosts.append(host)
-        
-        try:
-            scanner.scan(nets, on_found=on_found)
-        except Exception as e:
-            logger.error(f"Network scan for TV device failed: {e}")
-            GLib.idle_add(self._on_tv_discovery_complete, None)
-            return
-        
-        if not found_hosts:
-            logger.info("No devices found during TV device discovery")
-            GLib.idle_add(self._on_tv_discovery_complete, None)
-            return
-        
-        # Check each found device for pairing status and match model
-        new_tv_ip: str | None = None
-        
-        for host in found_hosts:
-            ip = str(host.ip)
-            if remote:
-                # The pairing port's certificate names the model; no pairing needed.
-                if probe_device_model(ip) == tv_device_model:
-                    new_tv_ip = ip
-                    logger.info(f"Found TV device '{tv_device_model}' at new IP: {ip}")
-                    break
-                continue
-            try:
-                client = AdbTcpClient(ip, port=5555, timeout_s=3.0)
-                if not client.is_paired_silent():
-                    continue
-                
-                # Device is paired - check if it matches our TV device
-                try:
-                    client.connect()
-                    device_info = client.get_device_info()
-                    client.disconnect()
-                except Exception:
-                    continue
-                
-                if device_info and device_info.model == tv_device_model:
-                    new_tv_ip = ip
-                    logger.info(f"Found TV device '{tv_device_model}' at new IP: {ip}")
-                    break
-                
-            except Exception as e:
-                logger.debug(f"Failed to check device at {ip}: {e}")
-                continue
-        
-        # Update tv-ip setting if found at new address
-        if new_tv_ip and new_tv_ip != tv_ip:
-            def update_tv_ip_setting() -> bool:
+        old_ip = self._settings.get_string("tv-ip")
+        model = self._saved_model("tv-device-model")
+        protocol = self._settings.get_string("tv-connection-protocol")
+        generation = self._tv_generation
+
+        def on_done(new_ip: str | None) -> bool:
+            if generation != self._tv_generation:
+                return False  # the Input TV or the main connection changed meanwhile
+            if new_ip and model and new_ip != old_ip:
                 self._ip_discovery_in_progress = True
-                self._settings.set_string("tv-ip", new_tv_ip)
+                self._settings.set_string("tv-ip", new_ip)
                 self._ip_discovery_in_progress = False
-                return False
-            GLib.idle_add(update_tv_ip_setting)
-            
-            # Also update stored devices
-            for dev in stored_devices:
-                if dev.get("model") == tv_device_model:
-                    dev["ip"] = new_tv_ip
-                    break
-            GLib.idle_add(
-                lambda: (self._settings.set_string("discovered-devices", json.dumps(stored_devices)), False)[1]
-            )
-            
-            logger.info(f"Updated tv-ip from {tv_ip} to {new_tv_ip}")
-        
-        GLib.idle_add(self._on_tv_discovery_complete, new_tv_ip)
-    
+                self._update_stored_ip(model, old_ip, new_ip)
+            self._on_tv_discovery_complete(new_ip)
+            return False
+
+        def worker() -> None:
+            GLib.idle_add(on_done, self._find_device_ip(model, protocol) if model else None)
+
+        threading.Thread(target=worker, name="tv-ip-discovery", daemon=True).start()
+
     def _on_tv_discovery_complete(self, new_tv_ip: str | None) -> bool:
         """Called when TV device IP discovery completes.
         
@@ -1882,18 +1693,9 @@ class MainWindow(Adw.ApplicationWindow):
             return
         
         # Disconnect existing TV scrcpy
-        if self._tv_scrcpy:
-            try:
-                self._tv_scrcpy.disconnect()
-            except Exception:
-                pass
-            self._tv_scrcpy = None
-        if self._tv_adb:
-            try:
-                self._tv_adb.disconnect()
-            except Exception:
-                pass
-            self._tv_adb = None
+        self._tv_generation += 1
+        self._close_in_background(self._tv_scrcpy, self._tv_adb)
+        self._tv_scrcpy = self._tv_adb = None
         self._tv_device_info = None
         
         # Get new TV IP
@@ -1920,66 +1722,54 @@ class MainWindow(Adw.ApplicationWindow):
     # MPRIS Callbacks - Desktop media control integration
     # -------------------------------------------------------------------------
     
+    def _show_playback_status(self, status: str) -> None:
+        """Show a playback state right away, then check it against the TV."""
+        # A poll that started before the key press would still report the old state
+        self._media_state_hold_until = time.monotonic() + 1.0
+        self._mpris.set_playback_status(status)
+        self._remote_panel.update_now_playing(
+            title=self._mpris._track_title,
+            artist=self._mpris._track_artist,
+            playback_status=status,
+        )
+        if self._adb:
+            GLib.timeout_add(1200, lambda: (self._poll_media_info(), False)[1])
+
+    def _send_media_key(self, keycode: str, button: str, status: str | None = None) -> None:
+        """Send a media key from the desktop's media controls."""
+        scrcpy = self._scrcpy
+        if not scrcpy or not scrcpy.connected:
+            return
+        try:
+            scrcpy.send_keycode(keycode)
+        except Exception as e:
+            logger.error(f"MPRIS {keycode} failed: {e}")
+            return
+        self._remote_panel.flash_button(button)
+        if status:
+            self._show_playback_status(status)
+
     def _on_mpris_play_pause(self) -> None:
-        """Handle MPRIS PlayPause command - toggle play/pause on the TV."""
-        scrcpy = self._scrcpy
-        if scrcpy and scrcpy.connected:
-            try:
-                scrcpy.send_keycode("KEYCODE_MEDIA_PLAY_PAUSE")
-                self._remote_panel.flash_button("KEYCODE_MEDIA_PLAY_PAUSE")
-            except Exception as e:
-                logger.error(f"MPRIS PlayPause failed: {e}")
-    
+        playing = self._mpris._playback_status == "Playing"
+        self._send_media_key(
+            "KEYCODE_MEDIA_PLAY_PAUSE", "KEYCODE_MEDIA_PLAY_PAUSE", "Paused" if playing else "Playing"
+        )
+
     def _on_mpris_play(self) -> None:
-        """Handle MPRIS Play command - start playback on the TV."""
-        scrcpy = self._scrcpy
-        if scrcpy and scrcpy.connected:
-            try:
-                scrcpy.send_keycode("KEYCODE_MEDIA_PLAY")
-                self._remote_panel.flash_button("KEYCODE_MEDIA_PLAY_PAUSE")
-            except Exception as e:
-                logger.error(f"MPRIS Play failed: {e}")
-    
+        self._send_media_key("KEYCODE_MEDIA_PLAY", "KEYCODE_MEDIA_PLAY_PAUSE", "Playing")
+
     def _on_mpris_pause(self) -> None:
-        """Handle MPRIS Pause command - pause playback on the TV."""
-        scrcpy = self._scrcpy
-        if scrcpy and scrcpy.connected:
-            try:
-                scrcpy.send_keycode("KEYCODE_MEDIA_PAUSE")
-                self._remote_panel.flash_button("KEYCODE_MEDIA_PLAY_PAUSE")
-            except Exception as e:
-                logger.error(f"MPRIS Pause failed: {e}")
-    
+        self._send_media_key("KEYCODE_MEDIA_PAUSE", "KEYCODE_MEDIA_PLAY_PAUSE", "Paused")
+
     def _on_mpris_stop(self) -> None:
-        """Handle MPRIS Stop command - stop playback on the TV."""
-        scrcpy = self._scrcpy
-        if scrcpy and scrcpy.connected:
-            try:
-                scrcpy.send_keycode("KEYCODE_MEDIA_STOP")
-                self._remote_panel.flash_button("KEYCODE_MEDIA_STOP")
-            except Exception as e:
-                logger.error(f"MPRIS Stop failed: {e}")
-    
+        self._send_media_key("KEYCODE_MEDIA_STOP", "KEYCODE_MEDIA_STOP", "Stopped")
+
     def _on_mpris_next(self) -> None:
-        """Handle MPRIS Next command - skip to next track on the TV."""
-        scrcpy = self._scrcpy
-        if scrcpy and scrcpy.connected:
-            try:
-                scrcpy.send_keycode("KEYCODE_MEDIA_NEXT")
-                self._remote_panel.flash_button("KEYCODE_MEDIA_NEXT")
-            except Exception as e:
-                logger.error(f"MPRIS Next failed: {e}")
-    
+        self._send_media_key("KEYCODE_MEDIA_NEXT", "KEYCODE_MEDIA_NEXT")
+
     def _on_mpris_previous(self) -> None:
-        """Handle MPRIS Previous command - skip to previous track on the TV."""
-        scrcpy = self._scrcpy
-        if scrcpy and scrcpy.connected:
-            try:
-                scrcpy.send_keycode("KEYCODE_MEDIA_PREVIOUS")
-                self._remote_panel.flash_button("KEYCODE_MEDIA_PREVIOUS")
-            except Exception as e:
-                logger.error(f"MPRIS Previous failed: {e}")
-    
+        self._send_media_key("KEYCODE_MEDIA_PREVIOUS", "KEYCODE_MEDIA_PREVIOUS")
+
     def _on_mpris_raise(self) -> None:
         """Handle MPRIS Raise command - bring window to front."""
         self.present()
@@ -2017,16 +1807,27 @@ class MainWindow(Adw.ApplicationWindow):
             self._stop_mpris_media_polling()
             return False
         
+        if self._media_poll_running:
+            return True  # the previous request is still waiting for the TV
+        self._media_poll_running = True
+        started = time.monotonic()
+
+        def on_done(media_info, ok: bool) -> bool:
+            self._media_poll_running = False
+            if adb is not self._adb:
+                return False  # replaced meanwhile, e.g. by a protocol switch
+            if not ok:
+                self._handle_connection_drop()
+            elif started >= self._media_state_hold_until:
+                self._on_media_info_fetched(media_info)
+            return False
+
         def worker():
             try:
-                media_info = adb.get_media_session_info()
-                GLib.idle_add(self._on_media_info_fetched, media_info)
+                GLib.idle_add(on_done, adb.get_media_session_info(), True)
             except Exception as e:
                 logger.debug(f"Failed to fetch media info: {e}")
-                # Connection likely lost - trigger reconnection on main thread,
-                # unless this client was already replaced (e.g. protocol switch)
-                if adb is self._adb:
-                    GLib.idle_add(self._handle_connection_drop)
+                GLib.idle_add(on_done, None, False)
         
         threading.Thread(target=worker, daemon=True).start()
         return True  # Continue polling
@@ -2074,11 +1875,15 @@ class MainWindow(Adw.ApplicationWindow):
             return
 
         current_ip = self._connected_ip
-        logger.warning(f"Connection lost to {current_ip}. Attempting to reconnect...")
+        logger.warning(f"Connection lost to {current_ip}. ")
         
         # Disconnect cleanly to update UI and stop polling
         self._set_connected(False)
         
+        if not self._settings.get_boolean("auto-reconnect"):
+            self._toast(f"Lost connection to {current_ip}")
+            return
+
         # Attempt reconnection with discovery fallback
         # This will verify the connection and if failed, start discovery
         self._connect_ip_with_discovery_fallback(current_ip)

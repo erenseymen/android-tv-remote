@@ -11,6 +11,11 @@
       <summary>Protocol of the last connection</summary>
       <description>How the last device was connected: 'adb' (ADB over TCP, port 5555) or 'remote' (Android TV Remote protocol with PIN pairing, port 6466).</description>
     </key>
+    <key name="auto-reconnect" type="b">
+      <default>true</default>
+      <summary>Reconnect automatically</summary>
+      <description>Whether to try to reconnect, a limited number of times, after the connection to the device drops.</description>
+    </key>
     <key name="tv-input-support" type="s">
       <default>'{}'</default>
       <summary>Known TV Input support per device</summary>
@@ -19,7 +24,7 @@
     <key name="discovered-devices" type="s">
       <default>''</default>
       <summary>Discovered devices from last scan</summary>
-      <description>JSON-encoded list of devices found during the last scan, including IP and latency.</description>
+      <description>JSON-encoded list of devices found during the last scan: IP, open ports, name, model and Android version.</description>
     </key>
     <key name="keyboard-shortcuts" type="s">
       <default>'{}'</default>

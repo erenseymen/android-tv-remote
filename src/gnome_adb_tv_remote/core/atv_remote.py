@@ -338,6 +338,12 @@ class AtvRemoteClient:
         return self._connected
 
     @property
+    def busy(self) -> bool:
+        """True while sent data is still waiting to go out to the TV."""
+        writer = self._writer
+        return bool(writer and writer.transport.get_write_buffer_size())
+
+    @property
     def device_info(self) -> Optional[DeviceInfo]:
         return self._device_info
 

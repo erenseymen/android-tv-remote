@@ -13,7 +13,7 @@
   
   <description>
     <p>
-      TV Remote is a modern GNOME application that lets you control your Android TV 
+      TV Remote is an application that lets you control your Android TV 
       from your Linux desktop. It discovers Android TV devices on your local network, 
       pairs with them using a PIN shown on the TV (or connects via ADB), and provides 
       an intuitive remote control interface.
@@ -27,12 +27,12 @@
       <li>Keyboard shortcuts for all remote functions</li>
       <li>Text input for searching and typing on your TV</li>
       <li>Auto-connect to last used device on startup</li>
-      <li>Native GNOME/Libadwaita design following HIG</li>
+      <li>Modern GTK/Libadwaita design</li>
     </ul>
     <p>
       Setup: Scan for your TV, click Connect and enter the code shown on the TV. 
-      Optionally, enable ADB over network (port 5555) for now-playing info and 
-      device details.
+      That is all you need for remote control. If you also want now-playing info 
+      and device details, enable ADB over network (port 5555) on the TV.
     </p>
   </description>
   

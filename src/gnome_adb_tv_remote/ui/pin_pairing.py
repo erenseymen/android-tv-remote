@@ -121,7 +121,16 @@ class PinPairingFlow:
         def normalized_pin() -> str:
             return entry.get_text().strip().upper()
 
+        def to_upper() -> bool:
+            position = entry.get_position()
+            entry.set_text(entry.get_text().upper())
+            entry.set_position(position)
+            return False
+
         def on_changed(_entry: Gtk.Entry) -> None:
+            if entry.get_text() != entry.get_text().upper():
+                # Deferred: the entry can't be changed while it handles the input
+                GLib.idle_add(to_upper)
             pin = normalized_pin()
             dialog.set_response_enabled("pair", len(pin) == 6 and all(c in _HEX for c in pin))
 

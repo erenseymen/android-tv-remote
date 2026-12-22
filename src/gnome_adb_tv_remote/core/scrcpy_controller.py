@@ -8,11 +8,9 @@ directly via a socket connection, achieving ~35-70ms latency.
 from __future__ import annotations
 
 import logging
-import os
-import shutil
-import socket
+import queue
+import secrets
 import struct
-import subprocess
 import threading
 import time
 from pathlib import Path
@@ -155,11 +153,22 @@ class ScrcpyServerController:
         self._connected = False
         self._server_started = False
         self._lock = threading.Lock()
+        # Control messages are sent from their own thread: each one waits for
+        # the TV's acknowledgement, which must not block the UI.
+        self._queue: queue.SimpleQueue[bytes | None] = queue.SimpleQueue()
+        self._sending = False
+        # Names this session's socket, so a leftover server is never reused
+        self._scid = secrets.randbits(31)
         self._on_disconnect: Optional[Callable[[], None]] = None
 
     @property
     def connected(self) -> bool:
         return self._connected
+
+    @property
+    def busy(self) -> bool:
+        """True while messages are still waiting to be acknowledged by the TV."""
+        return self._sending or not self._queue.empty()
 
     def set_disconnect_handler(self, handler: Optional[Callable[[], None]]) -> None:
         """Set a callback to be invoked when connection is lost."""
@@ -184,6 +193,10 @@ class ScrcpyServerController:
                 self._setup_connection()
 
                 self._connected = True
+                self._queue = queue.SimpleQueue()
+                threading.Thread(
+                    target=self._send_loop, args=(self._queue,), name="scrcpy-send", daemon=True
+                ).start()
                 logger.info("Connected to scrcpy-server (low-latency adb_shell input enabled)")
 
             except Exception as e:
@@ -197,6 +210,7 @@ class ScrcpyServerController:
 
     def _cleanup(self) -> None:
         self._connected = False
+        self._queue.put(None)  # stop the sender thread
 
         if self._scrcpy_device and self._adb_info:
             try:
@@ -225,13 +239,9 @@ class ScrcpyServerController:
             self._server_thread.join(timeout=1.0)
             self._server_thread = None
 
-        if self._server_started:
-            try:
-                self._adb.shell("pkill -f scrcpy-server")
-                self._adb.shell("pkill -f com.genymobile.scrcpy.Server")
-            except Exception:
-                pass
-
+        # The server on the TV exits by itself once its control socket closes, and
+        # _start_server() kills leftovers. No shell command here: the connection
+        # may be dead, and a new session may already be starting.
         self._server_started = False
 
     def _find_local_server(self) -> Optional[Path]:
@@ -281,7 +291,7 @@ class ScrcpyServerController:
         # The command runs synchronously in the shell. Closing the ADB stream terminates it.
         server_cmd = (
             f"CLASSPATH={self.DEVICE_SERVER_PATH} app_process / com.genymobile.scrcpy.Server "
-            f"{self.SCRCPY_VERSION} tunnel_forward=true video=false audio=false control=true "
+            f"{self.SCRCPY_VERSION} scid={self._scid:08x} tunnel_forward=true video=false audio=false control=true "
             f"clipboard_autosync=false cleanup=true power_off_on_close=false log_level=warn"
         )
 
@@ -324,7 +334,7 @@ class ScrcpyServerController:
             try:
                 # Open native ADB multiplexed stream to abstract socket
                 self._adb_info = self._scrcpy_device._open(
-                    b"localabstract:scrcpy", 
+                    f"localabstract:scrcpy_{self._scid:08x}".encode(),
                     transport_timeout_s=2.0, 
                     read_timeout_s=2.0, 
                     timeout_s=2.0
@@ -335,7 +345,7 @@ class ScrcpyServerController:
                 if attempt < 29:
                     time.sleep(0.1)
                 else:
-                    raise ScrcpyError(f"Could not open localabstract:scrcpy stream: {e}")
+                    raise ScrcpyError(f"Could not open the scrcpy control socket: {e}")
 
         # Read initial device info
         self._read_device_info()
@@ -353,7 +363,7 @@ class ScrcpyServerController:
                 cmd, data = self._scrcpy_device._read_until([constants.WRTE, constants.CLSE], self._adb_info)
                 
                 if cmd == constants.WRTE and data:
-                    device_name = data.rstrip(b'\\x00').decode('utf-8', errors='replace')
+                    device_name = data.strip(b'\x00').decode('utf-8', errors='replace')
                     logger.info(f"Connected to device: {device_name}")
                 
                 # Restore timeout
@@ -362,29 +372,40 @@ class ScrcpyServerController:
                 logger.debug(f"No device info received: {e}")
 
     def _scrcpy_send(self, payload: bytes) -> None:
-        """Send a raw byte payload to the scrcpy control socket directly via ADB WRTE."""
+        """Queue a control message for the sender thread."""
+        if self._connected:
+            self._queue.put(payload)
+
+    def _send_loop(self, messages: queue.SimpleQueue[bytes | None]) -> None:
+        """Send queued messages one at a time until disconnected."""
+        while (payload := messages.get()) is not None:
+            self._sending = True
+            try:
+                self._write(payload)
+            except Exception as e:
+                if not self._connected:
+                    return  # disconnected on purpose meanwhile
+                logger.error(f"Failed to send scrcpy packet: {e}")
+                self._connected = False
+                if self._on_disconnect:
+                    self._on_disconnect()
+                return
+            finally:
+                self._sending = False
+
+    def _write(self, payload: bytes) -> None:
+        """Write to the control socket (ADB WRTE) and wait for the acknowledgement."""
         from adb_shell.adb_device import AdbMessage
         from adb_shell import constants
-        
-        if not self._connected or not self._scrcpy_device or not self._adb_info:
-            return
 
-        # Prepare WRTE packet
-        msg = AdbMessage(constants.WRTE, self._adb_info.local_id, self._adb_info.remote_id, payload)
-
-        try:
-            self._scrcpy_device._io_manager.send(msg, self._adb_info)
-            # Wait for OKAY acknowledgement
-            cmd, data = self._scrcpy_device._read_until([constants.OKAY, constants.CLSE], self._adb_info)
-            
-            if cmd == constants.CLSE:
-                raise ScrcpyConnectionError("Received CLSE from scrcpy stream while writing.")
-                
-        except Exception as e:
-            logger.error(f"Failed to send scrcpy packet: {e}")
-            self._connected = False
-            if self._on_disconnect:
-                self._on_disconnect()
+        device, info = self._scrcpy_device, self._adb_info
+        if not device or not info:
+            raise ScrcpyConnectionError("Not connected")
+        msg = AdbMessage(constants.WRTE, info.local_id, info.remote_id, payload)
+        device._io_manager.send(msg, info)
+        cmd, _data = device._read_until([constants.OKAY, constants.CLSE], info)
+        if cmd == constants.CLSE:
+            raise ScrcpyConnectionError("Received CLSE from scrcpy stream while writing.")
 
     def send_keycode(self, keycode_name: str) -> None:
         """

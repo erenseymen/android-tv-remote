@@ -22,11 +22,11 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
 # Default keyboard shortcuts mapping: action -> list of Gdk key names
 DEFAULT_SHORTCUTS: dict[str, list[str]] = {
-    "dpad-up": ["Up", "w"],
-    "dpad-down": ["Down", "s"],
-    "dpad-left": ["Left", "a"],
-    "dpad-right": ["Right", "d"],
-    "dpad-center": ["Return", "KP_Enter", "e"],
+    "dpad-up": ["Up", "w", "KP_Up", "KP_8"],
+    "dpad-down": ["Down", "s", "KP_Down", "KP_2"],
+    "dpad-left": ["Left", "a", "KP_Left", "KP_4"],
+    "dpad-right": ["Right", "d", "KP_Right", "KP_6"],
+    "dpad-center": ["Return", "KP_Enter", "e", "KP_Begin", "KP_5"],
     "back": ["Escape", "q", "BackSpace"],
     "home": ["h"],
     "menu": ["i", "Idotabove"],
@@ -130,7 +130,20 @@ def get_key_display_name(key_name: str) -> str:
         "Idotabove": "I",
         "grave": "`",
     }
+    if key_name.startswith("KP_") and key_name not in display_map:
+        return f"Num {key_name[3:]}"
     return display_map.get(key_name, key_name.upper() if len(key_name) == 1 else key_name)
+
+
+def format_shortcuts(action: str, key_names: list[str]) -> str:
+    """The keys of an action as text, e.g. "↑ / W".
+
+    Default numpad keys are left out to keep it short, and keys that look the
+    same (e.g. i and Idotabove) are shown once.
+    """
+    defaults = DEFAULT_SHORTCUTS.get(action, [])
+    names = [k for k in key_names if not (k.startswith("KP_") and k in defaults)]
+    return " / ".join(dict.fromkeys(get_key_display_name(k) for k in names))
 
 
 def gdk_keyval_to_name(keyval: int) -> str | None:
@@ -172,6 +185,7 @@ class ShortcutButton(Gtk.Button):
         self._key_names = key_names.copy()
         self._on_change = on_change
         self._listening = False
+        self._append = False  # add the next key instead of replacing the current ones
 
         self.set_hexpand(True)
         self._update_label()
@@ -193,21 +207,16 @@ class ShortcutButton(Gtk.Button):
             self.set_label("Press a key…")
             self.add_css_class("suggested-action")
         else:
-            if self._key_names:
-                # Filter out numpad keys (KP_*) from display
-                non_numpad_keys = [k for k in self._key_names if not k.startswith("KP_")]
-                if non_numpad_keys:
-                    # Get human-readable names and deduplicate (e.g. i and Idotabove both show as I)
-                    display_names = list(dict.fromkeys(get_key_display_name(k) for k in non_numpad_keys))
-                    self.set_label(" / ".join(display_names))
-                else:
-                    # If only numpad keys exist, show "Not set" instead
-                    self.set_label("Not set")
-            else:
-                self.set_label("Not set")
+            self.set_label(format_shortcuts(self._action, self._key_names) or "Not set")
             self.remove_css_class("suggested-action")
 
     def _on_clicked(self, *_args) -> None:
+        self.start_listening(append=False)
+
+    def start_listening(self, *, append: bool) -> None:
+        """Wait for a key that replaces the current shortcuts, or is added to them."""
+        self.grab_focus()
+        self._append = append
         self._listening = True
         self._update_label()
 
@@ -233,8 +242,10 @@ class ShortcutButton(Gtk.Button):
 
         key_name = gdk_keyval_to_name(keyval)
         if key_name:
-            # Replace shortcuts with the new key
-            self._key_names = [key_name]
+            if not self._append:
+                self._key_names = [key_name]
+            elif key_name not in self._key_names:
+                self._key_names.append(key_name)
             self._listening = False
             self._update_label()
             self._on_change(self._action, self._key_names)
@@ -242,16 +253,13 @@ class ShortcutButton(Gtk.Button):
 
         return False
 
-    def get_key_names(self) -> list[str]:
-        return self._key_names.copy()
-
     def set_key_names(self, key_names: list[str]) -> None:
         self._key_names = key_names.copy()
         self._update_label()
 
 
 class PreferencesDialog(Adw.Dialog):
-    """Preferences dialog for configuring keyboard shortcuts."""
+    """Preferences dialog: connection, Input button and keyboard shortcuts."""
 
     def __init__(self, parent: Gtk.Window) -> None:
         super().__init__()
@@ -260,7 +268,7 @@ class PreferencesDialog(Adw.Dialog):
         self._shortcut_buttons: dict[str, ShortcutButton] = {}
         self._shortcuts = self._load_shortcuts()
 
-        self.set_title("Configure Shortcuts")
+        self.set_title("Preferences")
         self.set_content_width(450)
         self.set_content_height(600)
 
@@ -313,7 +321,7 @@ class PreferencesDialog(Adw.Dialog):
         toolbar_view.add_top_bar(header)
 
         # Reset button
-        reset_btn = Gtk.Button(label="Reset All")
+        reset_btn = Gtk.Button(label="Reset Shortcuts")
         reset_btn.add_css_class("destructive-action")
         reset_btn.connect("clicked", self._on_reset_all)
         header.pack_end(reset_btn)
@@ -331,14 +339,14 @@ class PreferencesDialog(Adw.Dialog):
         content.set_margin_end(12)
         scrolled.set_child(content)
 
-        # Info banner
-        info_label = Gtk.Label(
-            label="Click a shortcut button and press a key to change it. Press Escape to cancel.",
-            wrap=True,
-            xalign=0,
+        connection_group = Adw.PreferencesGroup(title="Connection")
+        content.append(connection_group)
+        reconnect_row = Adw.SwitchRow(
+            title="Reconnect Automatically",
+            subtitle="Try a few times when the connection to the device drops",
         )
-        info_label.add_css_class("dim-label")
-        content.append(info_label)
+        self._settings.bind("auto-reconnect", reconnect_row, "active", Gio.SettingsBindFlags.DEFAULT)
+        connection_group.add(reconnect_row)
 
         # Input button routing: which device receives the Input button
         tv_group = Adw.PreferencesGroup(
@@ -364,6 +372,15 @@ class PreferencesDialog(Adw.Dialog):
         for key in ("tv-ip", "tv-device-name", "tv-device-model"):
             self._settings.connect(f"changed::{key}", lambda *_: self._update_input_row())
 
+        info_label = Gtk.Label(
+            label="Click a shortcut and press a key to replace it, or click + to add another key. "
+                  "Press Escape to cancel.",
+            wrap=True,
+            xalign=0,
+        )
+        info_label.add_css_class("dim-label")
+        content.append(info_label)
+
         # Create preference groups for each category
         for category, actions in ACTION_CATEGORIES.items():
             group = Adw.PreferencesGroup(title=GLib.markup_escape_text(category))
@@ -382,6 +399,12 @@ class PreferencesDialog(Adw.Dialog):
                 row.add_suffix(btn)
                 self._shortcut_buttons[action] = btn
 
+                add_btn = Gtk.Button(icon_name="list-add-symbolic", valign=Gtk.Align.CENTER)
+                add_btn.set_tooltip_text("Add another key")
+                add_btn.add_css_class("flat")
+                add_btn.connect("clicked", lambda *_, b=btn: b.start_listening(append=True))
+                row.add_suffix(add_btn)
+
                 # Reset button for individual action
                 reset_action_btn = Gtk.Button(icon_name="edit-undo-symbolic")
                 reset_action_btn.set_valign(Gtk.Align.CENTER)
@@ -394,7 +417,12 @@ class PreferencesDialog(Adw.Dialog):
 
     def _on_shortcut_changed(self, action: str, key_names: list[str]) -> None:
         """Called when a shortcut is changed."""
-        self._shortcuts[action] = key_names
+        self._shortcuts[action] = key_names.copy()
+        # A key can only do one thing: take it away from any other action
+        for other, keys in self._shortcuts.items():
+            if other != action and any(k in key_names for k in keys):
+                self._shortcuts[other] = [k for k in keys if k not in key_names]
+                self._shortcut_buttons[other].set_key_names(self._shortcuts[other])
         self._save_shortcuts()
 
     def _on_reset_action(self, _btn: Gtk.Button, action: str) -> None:
@@ -469,14 +497,4 @@ def get_notifications_keys(settings: Gio.Settings) -> list[int]:
 def get_action_tooltip(action: str, settings: Gio.Settings) -> str:
     """Get tooltip text showing the current shortcut for an action."""
     shortcuts = _load_shortcuts_dict(settings)
-    key_names = shortcuts.get(action, [])
-    if key_names:
-        # Filter out numpad keys (KP_*) from display
-        non_numpad_keys = [k for k in key_names if not k.startswith("KP_")]
-        if non_numpad_keys:
-            # Get human-readable names and deduplicate (e.g. Enter and Numpad Enter)
-            display_names = list(dict.fromkeys(get_key_display_name(k) for k in non_numpad_keys))
-            return " / ".join(display_names)
-    return ""
-
-
+    return format_shortcuts(action, shortcuts.get(action, []))
