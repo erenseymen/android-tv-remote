@@ -20,7 +20,7 @@ Thank you for your interest in contributing to TV Remote! This document provides
 Or manually:
 
 ```bash
-flatpak-builder --user --install --force-clean build-dir flatpak/io.github.erenseymen.android-tv-remote.yml
+flatpak-builder --install --force-clean build-dir flatpak/io.github.erenseymen.android-tv-remote.yml
 flatpak run io.github.erenseymen.android-tv-remote
 ```
 

@@ -84,6 +84,19 @@
   </recommends>
   
   <releases>
+    <release version="1.2.0" date="2026-12-22">
+      <description>
+        <p>This update adds PIN pairing and fixes media controls on newer Android versions:</p>
+        <ul>
+          <li>Pair with a code shown on the TV, without developer options or ADB</li>
+          <li>Choose which TV the Input button controls by name, over ADB or PIN pairing</li>
+          <li>Notifications and Input buttons now work in PIN pairing mode</li>
+          <li>Fixed now-playing info and media controls for YouTube on Android 14</li>
+          <li>Desktop media controls now report the playback position</li>
+          <li>Dropped PIN pairing connections are retried automatically</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.1.3" date="2026-04-14">
       <description>
         <p>This update focuses on stability and architecture support:</p>

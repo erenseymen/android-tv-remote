@@ -93,7 +93,7 @@ Adds now-playing info, device details and scrcpy-based input. Used automatically
 
 ```bash
 # Build and install locally
-flatpak-builder --user --install --force-clean build-dir flatpak/io.github.erenseymen.android-tv-remote.yml
+flatpak-builder --install --force-clean build-dir flatpak/io.github.erenseymen.android-tv-remote.yml
 
 # Run locally
 flatpak run io.github.erenseymen.android-tv-remote
