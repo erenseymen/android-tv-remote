@@ -17,6 +17,7 @@
 ## Gotchas
 - `dumpsys` output format differs between Android versions (e.g. `state=3` vs `state=PLAYING(3)` on Android 14); keep parsers tolerant and check them against real dumps from old and new devices
 - `dumpsys media_session` lists several sessions; parse each one on its own
+- Chromecast sessions (package `com.google.android.apps.mediashell`) have only a title in `dumpsys media_session`; the artist comes from `dumpsys notification --noredact`
 - D-pad keys go through a virtual UHID device, not scrcpy key injection: Compose text fields ignore arrow keys from virtual devices (test: Play Store search, keyboard closed, Down)
 - UHID needs a writable `/dev/uhid` (not on the Android 8 Philips), and a new device drops keys for about a second; keep the injection fallback in `scrcpy_controller._send_key_event`
 - `screencap` shows playing video as black (hardware layer); this is not a bug in the capture

@@ -9,8 +9,9 @@ shell commands.
 from __future__ import annotations
 
 import re
+import shlex
 import socket
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .keystore import ensure_adb_keys_exist
 
@@ -219,12 +220,30 @@ def parse_media_session_dump(dump: str, now_ms: int | None = None) -> MediaInfo 
     )
 
 
+def parse_notification_text(dump: str, title: str) -> str | None:
+    """Return the text of the notification with this title.
+
+    Args:
+        dump: Output of ``dumpsys notification --noredact``.
+        title: Exact title of the wanted notification.
+    """
+    for record in dump.split("NotificationRecord(")[1:]:
+        fields = dict(re.findall(r"^\s*android\.(title|text)=\w+ \((.*)\)\s*$", record, re.MULTILINE))
+        if fields.get("title", "").strip() == title:
+            return _clean_field(fields.get("text"))
+    return None
+
+
 class AdbTcpClient:
     def __init__(self, host: str, *, port: int = 5555, timeout_s: float = 8.0) -> None:
         self._host = host
         self._port = port
         self._timeout_s = timeout_s
         self._device = None
+        # Artist from the media notification, for the track in _artist_key
+        self._artist_key: tuple[str, str] | None = None
+        self._artist: str | None = None
+        self._artist_tries = 0
 
     @property
     def host(self) -> str:
@@ -462,7 +481,28 @@ class AdbTcpClient:
             now_ms = int(float(uptime.split()[0]) * 1000)
         except (ValueError, IndexError):
             pass
-        return parse_media_session_dump(dump, now_ms=now_ms)
+        info = parse_media_session_dump(dump, now_ms=now_ms)
+        if info and info.title and info.package_name and not info.artist:
+            info = replace(info, artist=self._get_notification_artist(info.package_name, info.title))
+        return info
+
+    def _get_notification_artist(self, package: str, title: str) -> str | None:
+        """Look up the artist in the app's media notification.
+
+        Chromecast sessions (e.g. from Spotify) only give the title; the artist
+        is in the notification. It is read once per track, with a few retries
+        because the notification may be updated after the session.
+        """
+        if (package, title) != self._artist_key:
+            self._artist_key, self._artist, self._artist_tries = (package, title), None, 0
+        if self._artist is None and self._artist_tries < 5:
+            self._artist_tries += 1
+            dump = self.shell(
+                f"dumpsys notification --package {shlex.quote(package)} --noredact"
+                " | grep -E 'NotificationRecord\\(|android\\.(title|text)='"
+            ).stdout
+            self._artist = parse_notification_text(dump, title)
+        return self._artist
 
     def has_tv_input_support(self) -> bool:
         """Check if the device has hardware TV input support (HDMI, tuner, etc.).
