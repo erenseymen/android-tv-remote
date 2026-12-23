@@ -58,7 +58,6 @@ class InfoDialog(Adw.Window):
             application_name="TV Remote",
             application_icon="io.github.erenseymen.android-tv-remote",
             version=__version__,
-            developer_name="Eren Seymen",
             license_type=Gtk.License.GPL_3_0,
             website="https://github.com/erenseymen/android-tv-remote",
             issue_url="https://github.com/erenseymen/android-tv-remote/issues",
