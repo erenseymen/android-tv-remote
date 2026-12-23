@@ -520,10 +520,11 @@ class RemotePanel(Gtk.Box):
         """Focus the keyboard input area."""
         self._keyboard_entry.grab_focus()
 
-    def handle_keyboard_key(self, keyval: int) -> bool:
+    def handle_keyboard_key(self, keyval: int, *, repeat: bool = False) -> bool:
         """Handle keystrokes in keyboard mode - send them directly to Android TV.
         
         Called by MainWindow when keyboard is focused. Returns True if key was handled.
+        repeat tells that the key is being held down.
         """
         # Escape: return focus to the OK button (center of D-pad)
         if keyval == Gdk.KEY_Escape:
@@ -546,7 +547,7 @@ class RemotePanel(Gtk.Box):
         }
         if keyval in arrow_keymap:
             if self._on_keyevent:
-                self._on_keyevent(arrow_keymap[keyval])
+                self._on_keyevent(arrow_keymap[keyval], repeat=repeat)
             return True
         
         # Enter: send KEYCODE_ENTER for text confirmation
@@ -557,16 +558,15 @@ class RemotePanel(Gtk.Box):
         
         # Backspace: send KEYCODE_DEL to delete character on TV
         if keyval == Gdk.KEY_BackSpace:
-            if self._on_keyevent:
-                self._on_keyevent("KEYCODE_DEL")
-            # Also delete from displayed text
-            self._delete_last_char()
+            # Also delete from displayed text, unless the TV couldn't keep up
+            if self._on_keyevent and self._on_keyevent("KEYCODE_DEL", repeat=repeat) is not False:
+                self._delete_last_char()
             return True
         
         # Delete key: also send KEYCODE_DEL
         if keyval == Gdk.KEY_Delete:
             if self._on_keyevent:
-                self._on_keyevent("KEYCODE_FORWARD_DEL")
+                self._on_keyevent("KEYCODE_FORWARD_DEL", repeat=repeat)
             return True
         
         # Tab: send Tab keycode

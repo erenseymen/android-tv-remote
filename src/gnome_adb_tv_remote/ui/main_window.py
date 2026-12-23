@@ -53,6 +53,12 @@ from ..core.mpris_service import MprisService  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
+# Keys pressed together with one of these are for the desktop or the app, not the
+# TV. AltGr is not among them: it is needed to type some characters.
+_COMMAND_MODIFIERS = (
+    Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK
+    | Gdk.ModifierType.SUPER_MASK | Gdk.ModifierType.META_MASK
+)
 
 
 class MainWindow(Adw.ApplicationWindow):
@@ -1070,7 +1076,7 @@ class MainWindow(Adw.ApplicationWindow):
         self._set_connected(False)
         self._toast("Disconnected from device.")
 
-    def _on_key_pressed(self, _controller: Gtk.EventControllerKey, keyval: int, _keycode: int, _state: Gdk.ModifierType) -> bool:
+    def _on_key_pressed(self, _controller: Gtk.EventControllerKey, keyval: int, _keycode: int, state: Gdk.ModifierType) -> bool:
         """Handle global keyboard shortcuts with long-press support.
         
         For most shortcuts (except D-pad directions), we start a timer on key-press.
@@ -1085,14 +1091,18 @@ class MainWindow(Adw.ApplicationWindow):
         if not scrcpy or not scrcpy.connected:
             return False
 
-        # If keyboard input mode is active, handle keys here (before Entry can consume them)
-        if self._remote_panel.keyboard_focused:
-            # Handle Ctrl+V for clipboard paste
-            # We check for CONTROL_MASK and the 'v' key (both lower and upper case)
-            if (_state & Gdk.ModifierType.CONTROL_MASK) and keyval in (Gdk.KEY_v, Gdk.KEY_V):
+        typing = self._remote_panel.keyboard_focused
+        if state & _COMMAND_MODIFIERS:
+            if typing and state & Gdk.ModifierType.CONTROL_MASK and lower_keyval == Gdk.KEY_v:
                 self._paste_clipboard()
                 return True
-            return self._remote_panel.handle_keyboard_key(keyval)
+            return False  # e.g. Ctrl+Q: not a key for the TV
+
+        # If keyboard input mode is active, handle keys here (before Entry can consume them)
+        if typing:
+            repeat = self._held_keyval == keyval
+            self._held_keyval = keyval
+            return self._remote_panel.handle_keyboard_key(keyval, repeat=repeat)
 
         # If an entry/editable is focused (e.g., in DeviceDialog), don't intercept keys
         focus = self.get_focus()
@@ -1220,7 +1230,7 @@ class MainWindow(Adw.ApplicationWindow):
 
     _KEY_REPEAT_INTERVAL_S = 0.08
 
-    def _on_remote_keyevent(self, keycode: str, *, repeat: bool = False) -> None:
+    def _on_remote_keyevent(self, keycode: str, *, repeat: bool = False) -> bool | None:
         """Send a key event to the device using scrcpy-server.
 
         Requires scrcpy-server connection for low-latency input (~35-70ms).
@@ -1228,7 +1238,8 @@ class MainWindow(Adw.ApplicationWindow):
         send command directly to TV device for faster response.
 
         Repeats of a held key are dropped rather than queued when the TV can't
-        keep up, so it stops moving as soon as the key is released.
+        keep up, so it stops moving as soon as the key is released. Returns False
+        for a dropped one.
         """
         # Special handling for Input button
         if keycode == "KEYCODE_TV_INPUT":
@@ -1263,7 +1274,7 @@ class MainWindow(Adw.ApplicationWindow):
         if repeat:
             now = time.monotonic()
             if scrcpy.busy or now - self._last_repeat_time < self._KEY_REPEAT_INTERVAL_S:
-                return
+                return False
             self._last_repeat_time = now
 
         # The TV's remote service ignores KEYCODE_ALL_APPS.
