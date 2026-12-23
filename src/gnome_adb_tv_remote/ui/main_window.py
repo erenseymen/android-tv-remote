@@ -19,7 +19,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 gi.require_version("Gdk", "4.0")
 
-from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk  # noqa: E402
 
 from ..core.adb_client import AdbAuthRequiredError, AdbConnectError, AdbTcpClient, DeviceInfo  # noqa: E402
 from ..core.scanner import SubnetScanner, HostFound  # noqa: E402
@@ -45,7 +45,7 @@ from .remote_panel import RemotePanel  # noqa: E402
 from .info_dialog import InfoDialog  # noqa: E402
 from .tv_remote_dialog import TvRemoteDialog  # noqa: E402
 from .screenshot_dialog import ScreenshotDialog  # noqa: E402
-from .touchpad_dialog import TouchpadDialog  # noqa: E402
+from .touchpad_dialog import Touchpad, TouchpadDialog  # noqa: E402
 from .input_device_dialog import InputDeviceDialog  # noqa: E402
 from .pin_pairing import PinPairingFlow, remote_client_name  # noqa: E402
 from .input_support import load_input_support, save_input_support  # noqa: E402
@@ -132,6 +132,7 @@ class MainWindow(Adw.ApplicationWindow):
         width = self._settings.get_int("window-width")
         height = self._settings.get_int("window-height")
         self.set_default_size(width, height)
+        self._windowed_size = (width, height)  # size to return to from full screen
         
         # Set minimum window size to ensure all controls remain visible
         self.set_size_request(350, 680)
@@ -189,15 +190,17 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _on_close_request(self, *_args) -> bool:
         """Save window state before closing."""
-        is_maximized = self.is_maximized()
+        # Full screen is not remembered; keep the size saved before it
+        if not self.is_fullscreen():
+            is_maximized = self.is_maximized()
 
-        if not is_maximized:
-            width = self.get_width()
-            height = self.get_height()
-            self._settings.set_int("window-width", width)
-            self._settings.set_int("window-height", height)
+            if not is_maximized:
+                width = self.get_width()
+                height = self.get_height()
+                self._settings.set_int("window-width", width)
+                self._settings.set_int("window-height", height)
 
-        self._settings.set_boolean("window-is-maximized", is_maximized)
+            self._settings.set_boolean("window-is-maximized", is_maximized)
         
         # Stop MPRIS media polling and service
         self._stop_mpris_media_polling()
@@ -289,18 +292,34 @@ class MainWindow(Adw.ApplicationWindow):
         tools_menu = Gio.Menu()
         tools_menu.append("Touchpad", "win.touchpad")
         tools_menu.append("Take Screenshot", "win.screenshot")
+        tools_menu.append("Full Screen", "win.fullscreen")
         tools_btn = Gtk.MenuButton(icon_name="view-more-symbolic", menu_model=tools_menu)
         tools_btn.set_tooltip_text("More")
         header.pack_end(tools_btn)
+
+        leave_fullscreen_btn = Gtk.Button(icon_name="view-restore-symbolic", action_name="win.fullscreen")
+        leave_fullscreen_btn.set_tooltip_text("Leave full screen (F11)")
+        self.bind_property("fullscreened", leave_fullscreen_btn, "visible", GObject.BindingFlags.SYNC_CREATE)
+        header.pack_end(leave_fullscreen_btn)
 
         # Offers to reconnect while disconnected
         self._reconnect_banner = Adw.Banner(title="Not connected", button_label="Reconnect")
         self._reconnect_banner.connect("button-clicked", self._on_reconnect_clicked)
         toolbar_view.add_top_bar(self._reconnect_banner)
 
-        # Content (remote)
+        # Content: the remote, with a touchpad next to it in full screen
         self._remote_panel = RemotePanel()
-        toolbar_view.set_content(self._remote_panel)
+        self._touchpad = Touchpad()
+        self._touchpad.set_margin_top(8)
+        self._touchpad.set_margin_bottom(8)
+        self._touchpad.set_margin_start(8)
+        self._touchpad.set_margin_end(8)
+        self._touchpad.set_visible(False)
+        content = Gtk.Box(homogeneous=True)
+        content.append(self._remote_panel)
+        content.append(self._touchpad)
+        toolbar_view.set_content(content)
+        self.connect("notify::fullscreened", self._on_fullscreen_changed)
 
         # Keyboard shortcuts controller
         # Use CAPTURE phase to catch keys before they're consumed by focused widgets
@@ -550,6 +569,7 @@ class MainWindow(Adw.ApplicationWindow):
         self._screenshot_action = Gio.SimpleAction.new("screenshot", None)
         self._screenshot_action.connect("activate", self._on_screenshot)
         self.add_action(self._screenshot_action)
+        self.add_action(Gio.PropertyAction.new("fullscreen", self, "fullscreened"))
 
     def _update_devices_menu(self) -> None:
         """List the known TVs: those with a name or that were connected before."""
@@ -591,6 +611,31 @@ class MainWindow(Adw.ApplicationWindow):
             self._touchpad_dialog = dialog
         self._touchpad_dialog.present()
 
+    def _on_fullscreen_changed(self, *_args) -> None:
+        if self.is_fullscreen():
+            self._windowed_size = self.get_default_size()
+        self._update_touchpad()
+        if not self.is_fullscreen():
+            # The touchpad still took up space when the window shrank, which left
+            # it too wide. GTK ignores a new size until this change is handled.
+            GLib.idle_add(lambda: self.set_default_size(*self._windowed_size))
+
+    def _update_touchpad(self) -> None:
+        """Show the touchpad next to the remote in full screen, if the TV supports it."""
+        scrcpy = self._scrcpy
+        usable = (
+            self.is_fullscreen()
+            and scrcpy is not None
+            and scrcpy is not self._remote_client
+            and scrcpy.connected
+            and scrcpy.has_mouse
+        )
+        if usable and self._touchpad_dialog:
+            self._touchpad_dialog.close()  # the TV gets only one mouse
+        self._touchpad.attach(scrcpy if usable else None)
+        self._touchpad.set_visible(usable)
+        self._touchpad_action.set_enabled(bool(self._connected_ip) and not usable)
+
     def _on_screenshot(self, *_args) -> None:
         if not self._adb:
             self._toast("Screenshots need an ADB connection.")
@@ -618,7 +663,7 @@ class MainWindow(Adw.ApplicationWindow):
             if self._touchpad_dialog:
                 self._touchpad_dialog.close()
         self._switch_action.set_state(GLib.Variant("s", self._connected_ip or ""))
-        self._touchpad_action.set_enabled(connected)
+        self._update_touchpad()
         self._screenshot_action.set_enabled(connected)
         self._update_reconnect_banner()
         if self._device_dialog:
@@ -900,6 +945,7 @@ class MainWindow(Adw.ApplicationWindow):
     def _on_scrcpy_connected(self, scrcpy: ScrcpyServerController | AtvRemoteClient) -> None:
         """Called when the input channel (scrcpy-server or remote protocol) is ready."""
         self._scrcpy = scrcpy
+        self._update_touchpad()
         # Enable buttons when scrcpy is ready
         if self._connected_ip:
             self._remote_panel.set_sensitive(True)
@@ -993,6 +1039,7 @@ class MainWindow(Adw.ApplicationWindow):
     def _on_scrcpy_unavailable(self) -> None:
         """Called when scrcpy is not available."""
         self._scrcpy = None
+        self._update_touchpad()
         self._set_status(None)  # Hide status
         self._toast("Could not start the remote control service on the TV")
 

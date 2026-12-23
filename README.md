@@ -28,6 +28,7 @@ A GTK-based remote control for Android TV devices. Pair with a PIN like Google's
     - **Media Control**: Play/Pause, Previous/Next track with automatic status synchronization.
 - **Multiple TVs**: Switch between the TVs you've used from the menu next to **Manage devices**; each one remembers whether it uses PIN pairing or ADB.
 - **Touchpad** *(ADB)*: Control a real mouse pointer on the TV: drag to move, click to select, right-click to go back, scroll with two fingers or the wheel. Not available on some older TVs (e.g. Android 8).
+- **Full Screen**: Press **F11** for a full-screen remote, with the touchpad next to it when connected over ADB.
 - **TV Screenshot** *(ADB)*: Capture the TV's screen, then copy it or save it to a file. Playing video usually appears black.
 - **TV Input Routing**: Dedicated dialog for switching HDMI sources, with smart support for multi-device setups (e.g., controlling TV inputs while connected to a streaming box).
 - **Desktop Integration**: Full MPRIS support for controlling playback from your desktop's media widgets, lock screen, and notifications.
@@ -35,7 +36,7 @@ A GTK-based remote control for Android TV devices. Pair with a PIN like Google's
 
 ## Keyboard Shortcuts
 
-*Essential shortcuts listed below. All are configurable in Preferences. Most shortcuts support **Long Press** for secondary actions.*
+*Essential shortcuts listed below. Most are configurable in Preferences. Most shortcuts support **Long Press** for secondary actions.*
 
 | Key | Action |
 | --- | --- |
@@ -59,6 +60,7 @@ A GTK-based remote control for Android TV devices. Pair with a PIN like Google's
 | **F** | Search (YouTube) |
 | **Tab** | Focus Keyboard (Input text directly) |
 | **N** | Notifications |
+| **F11** | Full screen (not configurable) |
 
 
 ## Installation

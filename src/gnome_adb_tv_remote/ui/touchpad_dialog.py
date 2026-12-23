@@ -1,8 +1,8 @@
 """
-Touchpad window: controls a mouse pointer on the TV.
+Touchpad: controls a mouse pointer on the TV.
 
 The TV sees a USB mouse (created through scrcpy-server), which is plugged in
-while this window is open. Needs an ADB connection.
+while a touchpad is attached to the connection. Needs an ADB connection.
 """
 
 from __future__ import annotations
@@ -29,17 +29,12 @@ def _take(value: float) -> tuple[int, float]:
     return step, value - step
 
 
-class TouchpadDialog(Adw.Window):
+class Touchpad(Adw.Bin):
     """Drag to move the pointer, click to click, scroll to scroll."""
 
-    def __init__(self, parent: Gtk.Window, scrcpy: ScrcpyServerController) -> None:
-        super().__init__(
-            transient_for=parent,
-            title="Touchpad",
-            default_width=420,
-            default_height=340,
-        )
-        self._scrcpy = scrcpy
+    def __init__(self) -> None:
+        super().__init__()
+        self._scrcpy: ScrcpyServerController | None = None
         # Motion not sent yet. It is merged into one report while the TV is
         # still busy with the previous one, so the pointer never lags behind.
         self._dx = self._dy = 0.0
@@ -48,28 +43,15 @@ class TouchpadDialog(Adw.Window):
         self._drag_x = self._drag_y = 0.0
         self._dragged = False
 
-        self._build_ui()
-        self.connect("close-request", self._on_close_request)
-        scrcpy.open_mouse()
-
-    def _build_ui(self) -> None:
-        toolbar_view = Adw.ToolbarView()
-        self.set_content(toolbar_view)
-        toolbar_view.add_top_bar(Adw.HeaderBar())
-
         pad = Gtk.Label(
             label="Drag to move the pointer\nClick to select · Right-click to go back\nScroll to scroll",
             justify=Gtk.Justification.CENTER,
             hexpand=True,
             vexpand=True,
-            margin_top=12,
-            margin_bottom=12,
-            margin_start=12,
-            margin_end=12,
         )
         pad.add_css_class("card")
         pad.add_css_class("dim-label")
-        toolbar_view.set_content(pad)
+        self.set_child(pad)
 
         drag = Gtk.GestureDrag(button=Gdk.BUTTON_PRIMARY)
         drag.connect("drag-begin", self._on_drag_begin)
@@ -78,29 +60,30 @@ class TouchpadDialog(Adw.Window):
         pad.add_controller(drag)
 
         back = Gtk.GestureClick(button=Gdk.BUTTON_SECONDARY)
-        back.connect("pressed", lambda *_: self._scrcpy.send_keycode("KEYCODE_BACK"))
+        back.connect("pressed", self._on_back_pressed)
         pad.add_controller(back)
 
         scroll = Gtk.EventControllerScroll(flags=Gtk.EventControllerScrollFlags.BOTH_AXES)
         scroll.connect("scroll", self._on_scroll)
         pad.add_controller(scroll)
 
-        keys = Gtk.EventControllerKey()
-        keys.connect("key-pressed", self._on_key_pressed)
-        self.add_controller(keys)
-
-    def _on_key_pressed(self, _controller, keyval: int, _keycode: int, _state: Gdk.ModifierType) -> bool:
-        if keyval == Gdk.KEY_Escape:
-            self.close()
-            return True
-        return False
-
-    def _on_close_request(self, *_args) -> bool:
+    def attach(self, scrcpy: ScrcpyServerController | None) -> None:
+        """Control the TV behind this connection, or none."""
+        if scrcpy is self._scrcpy:
+            return
         if self._flush_timer_id is not None:
             GLib.source_remove(self._flush_timer_id)
             self._flush_timer_id = None
-        self._scrcpy.close_mouse()
-        return False
+        self._dx = self._dy = self._scroll_x = self._scroll_y = 0.0
+        if self._scrcpy:
+            self._scrcpy.close_mouse()
+        self._scrcpy = scrcpy
+        if scrcpy:
+            scrcpy.open_mouse()
+
+    def _on_back_pressed(self, *_args) -> None:
+        if self._scrcpy:
+            self._scrcpy.send_keycode("KEYCODE_BACK")
 
     def _on_drag_begin(self, *_args) -> None:
         self._drag_x = self._drag_y = 0.0
@@ -116,7 +99,7 @@ class TouchpadDialog(Adw.Window):
         self._schedule_flush()
 
     def _on_drag_end(self, *_args) -> None:
-        if not self._dragged:
+        if self._scrcpy and not self._dragged:
             self._scrcpy.send_mouse(pressed=True)
             self._scrcpy.send_mouse(pressed=False)
 
@@ -138,6 +121,8 @@ class TouchpadDialog(Adw.Window):
 
     def _flush(self) -> bool:
         """Send the pending motion if the TV is ready; returns whether some is left."""
+        if not self._scrcpy:
+            return False
         if not self._scrcpy.busy:
             dx, self._dx = _take(self._dx)
             dy, self._dy = _take(self._dy)
@@ -146,3 +131,42 @@ class TouchpadDialog(Adw.Window):
             if dx or dy or hscroll or vscroll:
                 self._scrcpy.send_mouse(dx, dy, hscroll=hscroll, vscroll=vscroll)
         return any(abs(v) >= 1 for v in (self._dx, self._dy, self._scroll_x, self._scroll_y))
+
+
+class TouchpadDialog(Adw.Window):
+    """A touchpad in a window of its own."""
+
+    def __init__(self, parent: Gtk.Window, scrcpy: ScrcpyServerController) -> None:
+        super().__init__(
+            transient_for=parent,
+            title="Touchpad",
+            default_width=420,
+            default_height=340,
+        )
+        toolbar_view = Adw.ToolbarView()
+        self.set_content(toolbar_view)
+        toolbar_view.add_top_bar(Adw.HeaderBar())
+
+        self._touchpad = Touchpad()
+        self._touchpad.set_margin_top(12)
+        self._touchpad.set_margin_bottom(12)
+        self._touchpad.set_margin_start(12)
+        self._touchpad.set_margin_end(12)
+        toolbar_view.set_content(self._touchpad)
+
+        keys = Gtk.EventControllerKey()
+        keys.connect("key-pressed", self._on_key_pressed)
+        self.add_controller(keys)
+
+        self.connect("close-request", self._on_close_request)
+        self._touchpad.attach(scrcpy)
+
+    def _on_key_pressed(self, _controller, keyval: int, _keycode: int, _state: Gdk.ModifierType) -> bool:
+        if keyval == Gdk.KEY_Escape:
+            self.close()
+            return True
+        return False
+
+    def _on_close_request(self, *_args) -> bool:
+        self._touchpad.attach(None)
+        return False
