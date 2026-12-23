@@ -26,7 +26,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 from ..core.network_info import get_ipv4_interface_networks  # noqa: E402
 from ..core.scanner import HostFound, ScanProgress, SubnetScanner  # noqa: E402
 from ..core.adb_client import AdbTcpClient  # noqa: E402
-from ..core.atv_remote import REMOTE_PORT, is_port_open  # noqa: E402
+from ..core.atv_remote import REMOTE_PORT, is_port_open, probe_device_model  # noqa: E402
 
 ADB_PORT = 5555
 
@@ -405,6 +405,8 @@ class DeviceDialog(Adw.Window):
             if found.port == ADB_PORT:
                 # Then check pairing status and fetch device info in background
                 self._check_and_fetch_device_info(str(found.ip))
+            else:
+                self._probe_model(str(found.ip))
 
         def run() -> None:
             try:
@@ -514,6 +516,19 @@ class DeviceDialog(Adw.Window):
         thread = threading.Thread(target=check_and_fetch, daemon=True)
         thread.start()
 
+    def _probe_model(self, ip: str) -> None:
+        """Show the model of a TV that offers PIN pairing. Works without pairing."""
+        def on_probed(model: str | None) -> bool:
+            device = next((d for d in self._discovered_devices if d.get("ip") == ip), None)
+            if model and device and not device.get("device_name"):  # ADB tells more
+                self._update_device_row(ip, model, None, None)
+            return False
+
+        def probe() -> None:
+            GLib.idle_add(on_probed, probe_device_model(ip))
+
+        threading.Thread(target=probe, daemon=True).start()
+
     def _update_device_row(self, ip: str, model: str | None, version: str | None, device_name: str | None) -> None:
         """Update a device row with fetched device information."""
         if ip not in self._device_rows:
@@ -583,6 +598,7 @@ class DeviceDialog(Adw.Window):
             try:
                 client = AdbTcpClient(ip, port=5555, timeout_s=2.0)
                 client.connect()
+                client.disconnect()
             except Exception:
                 # Connection will fail if not paired, that's expected
                 pass

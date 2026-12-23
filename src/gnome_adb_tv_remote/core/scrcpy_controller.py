@@ -354,8 +354,11 @@ class ScrcpyServerController:
         def _server_worker(client: Any, cmd: str) -> None:
             try:
                 # This will block as long as the server is running natively!
-                client.shell(cmd)
-                logger.info("Scrcpy server execution finished (shell channel closed).")
+                output = client.shell(cmd).stdout.strip()
+                if client is self._server_client and not self._connected:
+                    logger.warning(f"scrcpy-server exited while starting: {output or 'no output'}")
+                else:
+                    logger.info(f"scrcpy-server exited: {output or 'no output'}")
             except Exception as e:
                 logger.debug(f"Scrcpy server thread exited: {e}")
 

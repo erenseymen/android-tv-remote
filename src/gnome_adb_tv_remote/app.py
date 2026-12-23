@@ -7,6 +7,7 @@ function for the TV Remote application.
 
 from __future__ import annotations
 
+import logging
 import sys
 
 import gi
@@ -32,7 +33,18 @@ class App(Adw.Application):
     def __init__(self) -> None:
         super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.FLAGS_NONE)
 
+        self.add_main_option(
+            "debug", ord("d"), GLib.OptionFlags.NONE, GLib.OptionArg.NONE, "Print debug messages", None
+        )
+        self.connect("handle-local-options", self._on_local_options)
         self._create_actions()
+
+    @staticmethod
+    def _on_local_options(_app: Adw.Application, options: GLib.VariantDict) -> int:
+        if options.contains("debug"):
+            logging.basicConfig(format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+            logging.getLogger(__package__).setLevel(logging.DEBUG)
+        return -1  # go on starting
 
     def _create_actions(self) -> None:
         quit_action = Gio.SimpleAction.new("quit", None)

@@ -25,6 +25,7 @@ from ..core.adb_client import AdbAuthRequiredError, AdbConnectError, AdbTcpClien
 from ..core.scanner import SubnetScanner, HostFound  # noqa: E402
 from ..core.network_info import get_ipv4_interface_networks  # noqa: E402
 from ..core.scrcpy_controller import ScrcpyServerController  # noqa: E402
+from ..core.adb_input import AdbShellInput  # noqa: E402
 from ..core.atv_remote import (  # noqa: E402
     AtvNotPairedError,
     AtvRemoteClient,
@@ -76,15 +77,16 @@ class MainWindow(Adw.ApplicationWindow):
 
         self._connected_ip: str | None = None
         self._adb: AdbTcpClient | None = None
-        self._scrcpy: ScrcpyServerController | AtvRemoteClient | None = None
+        self._scrcpy: ScrcpyServerController | AdbShellInput | AtvRemoteClient | None = None
         # Android TV Remote protocol connection (PIN pairing, no ADB). When set,
         # it is also stored in self._scrcpy so all input goes through it.
         self._remote_client: AtvRemoteClient | None = None
         self._pairing_flow: PinPairingFlow | None = None
-        # Automatic reconnection after a PIN pairing connection drops
-        self._remote_reconnect_ip: str | None = None
-        self._remote_reconnect_attempts = 0
-        self._remote_reconnect_timer: int | None = None
+        # Automatic reconnection after a connection drops
+        self._reconnect_ip: str | None = None
+        self._reconnect_protocol = ""
+        self._reconnect_attempts = 0
+        self._reconnect_timer: int | None = None
         # Text of the connection status line; None when nothing is in progress
         self._status: str | None = "Starting…"
         # When a held key was last sent again (see _on_remote_keyevent)
@@ -191,6 +193,9 @@ class MainWindow(Adw.ApplicationWindow):
         
         # Listen for TV IP setting changes
         self._settings.connect("changed::tv-ip", self._on_tv_ip_setting_changed)
+
+        # A retry has better chances right after the network came back, e.g. on resume
+        Gio.NetworkMonitor.get_default().connect("network-changed", self._on_network_changed)
 
         self._settings.connect("changed::discovered-devices", lambda *_: self._update_devices_menu())
         self._update_devices_menu()
@@ -368,7 +373,7 @@ class MainWindow(Adw.ApplicationWindow):
             GLib.idle_add(lambda: (self._connect_ip_with_discovery_fallback(last_ip), False)[1])
     
     def _on_reconnect_clicked(self, *_args) -> None:
-        self._cancel_remote_reconnect()
+        self._cancel_reconnect()
         self._connect_ip_with_discovery_fallback(self._settings.get_string("last-connected-ip"))
 
     def _set_status(self, status: str | None) -> None:
@@ -436,6 +441,9 @@ class MainWindow(Adw.ApplicationWindow):
             except Exception as e:
                 logger.info(f"Could not connect to {ip}: {e}")
                 client.disconnect()
+                if isinstance(e, AdbAuthRequiredError):
+                    # Every further attempt would show the prompt on the TV again
+                    GLib.idle_add(self._cancel_reconnect)
                 discover()
                 return
             if is_other_device(device_info.model):
@@ -461,6 +469,8 @@ class MainWindow(Adw.ApplicationWindow):
         """Look for the last device at another IP address."""
         self._connect_thread = None
         if not model:
+            if self._on_reconnect_failed(old_ip):
+                return False
             self._set_status(None)
             self._toast(f"Could not connect to {old_ip}")
             return False
@@ -476,6 +486,9 @@ class MainWindow(Adw.ApplicationWindow):
     def _on_last_device_discovery_done(self, ip: str | None, old_ip: str, model: str, protocol: str) -> bool:
         if self._connected_ip or self._connect_thread or self._pairing_flow:
             return False  # the user connected to something meanwhile
+        if not ip and self._on_reconnect_failed(old_ip):
+            return False
+        self._cancel_reconnect()
         self._set_status(None)
         if not ip:
             logger.info(f"'{model}' was not found on the network")
@@ -584,7 +597,8 @@ class MainWindow(Adw.ApplicationWindow):
         for device in self._load_stored_devices():
             ip = device.get("ip")
             name = device.get("device_name") or device.get("model")
-            if not ip or not (name or device.get("protocol")):
+            # Unpaired TVs from a scan have at most a model
+            if not ip or not (device.get("device_name") or device.get("protocol")):
                 continue
             item = Gio.MenuItem.new((name or ip).replace("_", "__"), None)
             item.set_action_and_target_value("win.switch-device", GLib.Variant("s", ip))
@@ -598,7 +612,7 @@ class MainWindow(Adw.ApplicationWindow):
             self._toast("Already connecting…")
             return
         device = next((d for d in self._load_stored_devices() if d.get("ip") == ip), {})
-        self._cancel_remote_reconnect()
+        self._cancel_reconnect()
         self._set_connected(False)
         self._connect_known_device(ip, device.get("model"), device.get("protocol"))
 
@@ -725,7 +739,7 @@ class MainWindow(Adw.ApplicationWindow):
                 self._toast("Already connecting…")
             return
         if not silent:
-            self._cancel_remote_reconnect()  # the user picked a device
+            self._cancel_reconnect()  # the user picked a device
 
         # If already connected (to another device, or to this one over the
         # other protocol), disconnect first.
@@ -736,9 +750,9 @@ class MainWindow(Adw.ApplicationWindow):
             self._toast(f"Connecting to {ip}…")
         self._connect_silent = silent
         self._set_status("Connecting…")
-        client = AdbTcpClient(ip, port=5555, timeout_s=8.0)
 
         def worker() -> None:
+            client: AdbTcpClient | None = AdbTcpClient(ip, port=5555, timeout_s=8.0)
             try:
                 chosen = protocol
                 if chosen is None:
@@ -766,7 +780,10 @@ class MainWindow(Adw.ApplicationWindow):
                     return
 
                 GLib.idle_add(self._on_connect_success_ui, ip, client, device_info)
+                client = None  # now belongs to the window
             finally:
+                if client:
+                    client.disconnect()
                 GLib.idle_add(self._on_connect_done_ui)
 
         self._connect_thread = threading.Thread(target=worker, name="adb-connect", daemon=True)
@@ -787,8 +804,8 @@ class MainWindow(Adw.ApplicationWindow):
             return
         except AtvRemoteError as e:
             logger.info(f"Remote protocol connection to {ip} failed: {e}")
-            if self._remote_reconnect_ip == ip:
-                GLib.idle_add(self._on_remote_reconnect_failed, ip)
+            if self._reconnect_ip == ip:
+                GLib.idle_add(lambda: (self._on_reconnect_failed(ip), False)[1])
             else:
                 GLib.idle_add(self._on_connect_failed_ui, f"Could not connect to {ip}")
             return
@@ -799,7 +816,7 @@ class MainWindow(Adw.ApplicationWindow):
         GLib.idle_add(self._on_remote_connect_success_ui, ip, client)
 
     def _on_remote_connect_success_ui(self, ip: str, client: AtvRemoteClient) -> bool:
-        self._cancel_remote_reconnect()
+        self._cancel_reconnect()
         self._remote_client = client
         client.set_disconnect_handler(lambda: GLib.idle_add(self._on_remote_disconnected, client))
         client.set_state_handler(lambda: GLib.idle_add(self._on_remote_state_changed, client))
@@ -840,43 +857,65 @@ class MainWindow(Adw.ApplicationWindow):
             return False
         # The TV may be briefly off the network (e.g. a box going to standby
         # when the TV switches away from its HDMI input): retry a few times.
-        self._cancel_remote_reconnect()
-        self._remote_reconnect_ip = ip
-        self._connect_ip(ip, silent=True, protocol="remote")
+        self._reconnect(ip, "remote")
         return False
+
+    def _reconnect(self, ip: str, protocol: str) -> None:
+        """Connect to a device again after the connection dropped, with a few retries."""
+        self._cancel_reconnect()
+        self._reconnect_ip = ip
+        self._reconnect_protocol = protocol
+        self._try_reconnect()
+
+    def _try_reconnect(self) -> None:
+        if self._reconnect_protocol == "remote":
+            self._connect_ip(self._reconnect_ip, silent=True, protocol="remote")
+        else:
+            # Also looks for the device at another address
+            self._connect_ip_with_discovery_fallback(self._reconnect_ip)
 
     # Waits before each retry; after the last one the user has to reconnect
-    _REMOTE_RECONNECT_DELAYS_S = (5, 15, 30)
+    _RECONNECT_DELAYS_S = (5, 15, 30)
 
-    def _on_remote_reconnect_failed(self, ip: str) -> bool:
-        self._connect_thread = None
-        if self._remote_reconnect_ip != ip:
+    def _on_reconnect_failed(self, ip: str) -> bool:
+        """Schedule the next retry. Returns False if this device isn't being reconnected."""
+        if self._reconnect_ip != ip:
             return False
-        if self._remote_reconnect_attempts >= len(self._REMOTE_RECONNECT_DELAYS_S):
+        self._connect_thread = None
+        if self._reconnect_attempts >= len(self._RECONNECT_DELAYS_S):
             logger.warning(f"Giving up reconnecting to {ip}")
-            self._cancel_remote_reconnect()
+            self._cancel_reconnect()
             self._set_status(None)
             self._toast(f"Lost connection to {ip}")
-            return False
-        delay_s = self._REMOTE_RECONNECT_DELAYS_S[self._remote_reconnect_attempts]
-        self._remote_reconnect_attempts += 1
+            return True
+        delay_s = self._RECONNECT_DELAYS_S[self._reconnect_attempts]
+        self._reconnect_attempts += 1
         self._set_status("Reconnecting…")
+        self._schedule_reconnect(delay_s)
+        return True
 
+    def _schedule_reconnect(self, delay_s: int) -> None:
         def retry() -> bool:
-            self._remote_reconnect_timer = None
-            if self._remote_reconnect_ip == ip and not self._remote_client:
-                self._connect_ip(ip, silent=True, protocol="remote")
+            self._reconnect_timer = None
+            if self._reconnect_ip and not self._connected_ip:
+                self._try_reconnect()
             return False
 
-        self._remote_reconnect_timer = GLib.timeout_add_seconds(delay_s, retry)
-        return False
+        if self._reconnect_timer is not None:
+            GLib.source_remove(self._reconnect_timer)
+        self._reconnect_timer = GLib.timeout_add_seconds(delay_s, retry)
 
-    def _cancel_remote_reconnect(self) -> None:
-        if self._remote_reconnect_timer is not None:
-            GLib.source_remove(self._remote_reconnect_timer)
-            self._remote_reconnect_timer = None
-        self._remote_reconnect_ip = None
-        self._remote_reconnect_attempts = 0
+    def _on_network_changed(self, _monitor: Gio.NetworkMonitor, available: bool) -> None:
+        if available and self._reconnect_timer is not None:
+            self._reconnect_attempts = 0
+            self._schedule_reconnect(1)
+
+    def _cancel_reconnect(self) -> None:
+        if self._reconnect_timer is not None:
+            GLib.source_remove(self._reconnect_timer)
+            self._reconnect_timer = None
+        self._reconnect_ip = None
+        self._reconnect_attempts = 0
 
     def _start_remote_pairing(self, ip: str) -> bool:
         """Ask the TV to show a pairing code, then prompt the user for it."""
@@ -902,6 +941,7 @@ class MainWindow(Adw.ApplicationWindow):
         return False
 
     def _on_connect_success_ui(self, ip: str, client: AdbTcpClient, device_info: DeviceInfo) -> None:
+        self._cancel_reconnect()
         self._adb = client
         self._set_connected(True, ip=ip)
         self._remote_panel.update_device_info(device_info, ip, protocol="adb")
@@ -933,7 +973,7 @@ class MainWindow(Adw.ApplicationWindow):
 
         def on_failed() -> bool:
             if adb is self._adb:
-                self._on_scrcpy_unavailable()
+                self._use_fallback_input(adb)
             return False
 
         def worker():
@@ -950,7 +990,7 @@ class MainWindow(Adw.ApplicationWindow):
 
         threading.Thread(target=worker, name="scrcpy-connect", daemon=True).start()
 
-    def _on_scrcpy_connected(self, scrcpy: ScrcpyServerController | AtvRemoteClient) -> None:
+    def _on_scrcpy_connected(self, scrcpy: ScrcpyServerController | AdbShellInput | AtvRemoteClient) -> None:
         """Called when the input channel (scrcpy-server or remote protocol) is ready."""
         self._scrcpy = scrcpy
         self._update_touchpad()
@@ -967,6 +1007,8 @@ class MainWindow(Adw.ApplicationWindow):
         self._set_status(None)  # Hide status on success
         if scrcpy is self._remote_client:
             logger.info("Input ready via Android TV Remote protocol (PIN pairing)")
+        elif isinstance(scrcpy, AdbShellInput):
+            logger.info("Input ready via shell commands (ADB)")
         else:
             logger.info("Input ready via scrcpy-server (ADB)")
         
@@ -1044,14 +1086,14 @@ class MainWindow(Adw.ApplicationWindow):
         toast.connect("button-clicked", lambda *_: self._open_input_device_dialog())
         self._toast_overlay.add_toast(toast)
 
-    def _on_scrcpy_unavailable(self) -> None:
-        """Called when scrcpy is not available."""
-        self._scrcpy = None
-        self._update_touchpad()
-        self._set_status(None)  # Hide status
-        self._toast("Could not start the remote control service on the TV")
+    def _use_fallback_input(self, adb: AdbTcpClient) -> None:
+        """Send keys with shell commands when scrcpy-server doesn't run on the TV."""
+        fallback = AdbShellInput(adb)
+        fallback.set_disconnect_handler(lambda: GLib.idle_add(self._on_scrcpy_disconnected, fallback))
+        self._on_scrcpy_connected(fallback)
+        self._toast("Fast input isn't available on this TV, so it will respond slowly")
 
-    def _on_scrcpy_disconnected(self, scrcpy: ScrcpyServerController) -> bool:
+    def _on_scrcpy_disconnected(self, scrcpy: ScrcpyServerController | AdbShellInput) -> bool:
         """Called when scrcpy disconnects unexpectedly."""
         if scrcpy is self._scrcpy:
             logger.info("scrcpy disconnected")
@@ -1070,7 +1112,7 @@ class MainWindow(Adw.ApplicationWindow):
         if self._connect_thread:
             self._toast("Still connecting…")
             return
-        self._cancel_remote_reconnect()
+        self._cancel_reconnect()
         # Cancel any pending volume refresh
         if self._volume_refresh_timeout_id is not None:
             GLib.source_remove(self._volume_refresh_timeout_id)
@@ -1467,8 +1509,8 @@ class MainWindow(Adw.ApplicationWindow):
         if settings.get_string("last-connected-ip") == ip:
             for key in ("last-connected-ip", "last-connected-device-name", "last-connected-device-model"):
                 settings.set_string(key, "")
-        if self._remote_reconnect_ip == ip:
-            self._cancel_remote_reconnect()
+        if self._reconnect_ip == ip:
+            self._cancel_reconnect()
             self._set_status(None)
         if self._connected_ip == ip:
             self._set_connected(False)
@@ -1659,9 +1701,8 @@ class MainWindow(Adw.ApplicationWindow):
             if protocol == "remote":
                 remote_worker()
                 return
+            tv_client = AdbTcpClient(tv_ip, port=5555, timeout_s=8.0)
             try:
-                # Create ADB client for TV device
-                tv_client = AdbTcpClient(tv_ip, port=5555, timeout_s=8.0)
                 tv_client.connect()
                 
                 # Get device info for display in dialog
@@ -1687,6 +1728,7 @@ class MainWindow(Adw.ApplicationWindow):
                 on_ui(self._on_tv_scrcpy_connected, tv_ip, tv_client, tv_scrcpy, tv_device_info)
             except Exception as e:
                 logger.warning(f"TV scrcpy connection failed for {tv_ip}: {e}")
+                tv_client.disconnect()
                 on_ui(self._on_tv_scrcpy_failed)
         
         threading.Thread(target=worker, name="tv-scrcpy-connect", daemon=True).start()
@@ -2053,6 +2095,4 @@ class MainWindow(Adw.ApplicationWindow):
             self._toast(f"Lost connection to {current_ip}")
             return
 
-        # Attempt reconnection with discovery fallback
-        # This will verify the connection and if failed, start discovery
-        self._connect_ip_with_discovery_fallback(current_ip)
+        self._reconnect(current_ip, "adb")
