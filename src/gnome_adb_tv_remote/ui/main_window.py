@@ -12,7 +12,7 @@ import json
 import logging
 import threading
 import time
-from typing import Callable
+from typing import Callable, NamedTuple
 
 import gi
 
@@ -68,6 +68,15 @@ _COMMAND_MODIFIERS = (
 )
 
 
+class _Connection(NamedTuple):
+    """An open connection to a TV that is ready for input."""
+
+    ip: str
+    adb: AdbTcpClient | None  # None in PIN pairing mode
+    input: ScrcpyServerController | AdbShellInput | AtvRemoteClient
+    info: DeviceInfo
+
+
 class MainWindow(Adw.ApplicationWindow):
     """Main application window for TV Remote.
     
@@ -108,6 +117,11 @@ class MainWindow(Adw.ApplicationWindow):
         # Secondary scrcpy connection for TV Input Routing
         self._tv_adb: AdbTcpClient | None = None
         self._tv_scrcpy: ScrcpyServerController | None = None
+        self._tv_connected_ip: str | None = None  # address of _tv_scrcpy
+        self._connected_info: DeviceInfo | None = None
+        # The previous device, kept open while the Input TV itself is the
+        # connected device, so switching back is instant
+        self._standby: _Connection | None = None
         self._connect_thread: threading.Thread | None = None
         self._connect_silent: bool = False
         self._device_dialog: DeviceDialog | None = None
@@ -630,10 +644,67 @@ class MainWindow(Adw.ApplicationWindow):
         if self._connect_thread:
             self._toast(_("Already connecting…"))
             return
-        device = next((d for d in self._load_stored_devices() if d.get("ip") == ip), {})
-        self._cancel_reconnect()
+
+        def connect() -> None:
+            device = next((d for d in self._load_stored_devices() if d.get("ip") == ip), {})
+            self._cancel_reconnect()
+            self._set_connected(False)
+            self._connect_known_device(ip, device.get("model"), device.get("protocol"))
+
+        connection = self._open_connection_to(ip)
+        if connection:
+            self._switch_to_open_connection(connection, silent=True, fallback=connect)
+        else:
+            connect()
+
+    def _open_connection_to(self, ip: str) -> _Connection | None:
+        """The connection that is already open to a device other than the connected one."""
+        if self._tv_scrcpy and self._tv_scrcpy.connected and self._tv_connected_ip == ip and self._tv_device_info:
+            return _Connection(ip, self._tv_adb, self._tv_scrcpy, self._tv_device_info)
+        if self._standby and self._standby.ip == ip and self._standby.input.connected:
+            return self._standby
+        return None
+
+    def _switch_to_open_connection(self, connection: _Connection, *, silent: bool, fallback: Callable[[], None]) -> None:
+        """Make an already open connection the main one; call fallback if it is dead."""
+        def on_checked(alive: bool) -> bool:
+            self._connect_thread = None
+            if alive and self._open_connection_to(connection.ip) == connection:
+                self._use_open_connection(connection, silent=silent)
+            else:
+                logger.info(f"The open connection to {connection.ip} is no longer usable")
+                fallback()
+            return False
+
+        def worker() -> None:
+            # An idle ADB connection doesn't notice that the TV went away
+            alive = connection.adb is None or connection.adb.is_alive()
+            GLib.idle_add(on_checked, alive)
+
+        self._connect_thread = threading.Thread(target=worker, name="connection-check", daemon=True)
+        self._connect_thread.start()
+
+    def _use_open_connection(self, connection: _Connection, *, silent: bool) -> None:
+        """Swap the main connection with an open one, keeping the old one open."""
+        logger.info(f"Switching to the open connection to {connection.ip}")
+        previous = None
+        if self._connected_ip and self._connected_info and self._scrcpy and self._scrcpy.connected:
+            previous = _Connection(self._connected_ip, self._adb, self._scrcpy, self._connected_info)
+            self._scrcpy = self._remote_client = self._adb = None
+        # Take the connection out of its role, so that _set_connected() leaves it open
+        if self._tv_scrcpy is connection.input:
+            self._tv_scrcpy = self._tv_adb = None
+        if self._standby is not None and self._standby.input is connection.input:
+            self._standby = None
         self._set_connected(False)
-        self._connect_known_device(ip, device.get("model"), device.get("protocol"))
+        # _reconnect_tv() uses it for the Input button or keeps it for switching back
+        self._standby = previous
+
+        self._connect_silent = silent
+        if connection.adb:
+            self._on_connect_success_ui(connection.ip, connection.adb, connection.info, connection.input)
+        else:
+            self._on_remote_connect_success_ui(connection.ip, connection.input)
 
     def _on_touchpad(self, *_args) -> None:
         if self._remote_client:
@@ -756,6 +827,7 @@ class MainWindow(Adw.ApplicationWindow):
             self._close_in_background(
                 self._scrcpy, self._remote_client, self._adb, self._tv_scrcpy, self._tv_adb
             )
+            self._close_standby()
             self._scrcpy = self._remote_client = self._adb = None
             self._tv_scrcpy = self._tv_adb = None
             if self._touchpad_dialog:
@@ -769,6 +841,11 @@ class MainWindow(Adw.ApplicationWindow):
         self._update_reconnect_banner()
         if self._device_dialog:
             self._device_dialog.refresh_current_connection()
+
+    def _close_standby(self) -> None:
+        if self._standby:
+            self._close_in_background(self._standby.input, self._standby.adb)
+            self._standby = None
 
     @staticmethod
     def _close_in_background(*connections) -> None:
@@ -819,6 +896,15 @@ class MainWindow(Adw.ApplicationWindow):
             return
         if not silent:
             self._cancel_reconnect()  # the user picked a device
+
+        connection = self._open_connection_to(ip)
+        if connection and (protocol or "adb") == ("adb" if connection.adb else "remote"):
+            def connect() -> None:
+                self._set_connected(False)
+                self._connect_ip(ip, silent=silent, protocol=protocol)
+
+            self._switch_to_open_connection(connection, silent=silent, fallback=connect)
+            return
 
         # If already connected (to another device, or to this one over the
         # other protocol), disconnect first.
@@ -901,6 +987,7 @@ class MainWindow(Adw.ApplicationWindow):
         client.set_state_handler(lambda: GLib.idle_add(self._on_remote_state_changed, client))
 
         device_info = client.device_info or DeviceInfo(manufacturer="", model="Android TV", version="")
+        self._connected_info = device_info
         self._set_connected(True, ip=ip)
         self._remote_panel.update_device_info(device_info, ip, protocol="remote")
         self._save_last_device(ip, device_info)
@@ -1023,9 +1110,17 @@ class MainWindow(Adw.ApplicationWindow):
         flow.start()
         return False
 
-    def _on_connect_success_ui(self, ip: str, client: AdbTcpClient, device_info: DeviceInfo) -> None:
+    def _on_connect_success_ui(
+        self,
+        ip: str,
+        client: AdbTcpClient,
+        device_info: DeviceInfo,
+        scrcpy: ScrcpyServerController | AdbShellInput | None = None,
+    ) -> None:
+        """Use this ADB connection; scrcpy is its input channel if that is already open."""
         self._cancel_reconnect()
         self._adb = client
+        self._connected_info = device_info
         self._set_connected(True, ip=ip)
         self._remote_panel.update_device_info(device_info, ip, protocol="adb")
         self._save_last_device(ip, device_info)
@@ -1035,9 +1130,12 @@ class MainWindow(Adw.ApplicationWindow):
             self._toast(_("Successfully connected to {ip}!").format(ip=ip))
         self._connect_silent = False
 
-        # Start scrcpy in background for low-latency input
-        self._start_scrcpy_async(ip)
-
+        if scrcpy:
+            scrcpy.set_disconnect_handler(lambda: GLib.idle_add(self._on_scrcpy_disconnected, scrcpy))
+            self._on_scrcpy_connected(scrcpy)
+        else:
+            # Start scrcpy in background for low-latency input
+            self._start_scrcpy_async(ip)
 
     def _start_scrcpy_async(self, ip: str) -> None:
         """Start scrcpy-server controller in background thread for low-latency input.
@@ -1113,15 +1211,25 @@ class MainWindow(Adw.ApplicationWindow):
             # from an earlier ADB connection, if any.
             self._on_tv_input_support_checked(self._load_input_support())
             return
-        
+
+        # Don't treat this device like the previous one until the check is done
+        saved = self._load_input_support()
+        if saved is not None:
+            self._on_tv_input_support_checked(saved)
+
+        def on_checked(has_support: bool, remember: bool) -> bool:
+            if adb is self._adb:  # not switched to another device meanwhile
+                self._on_tv_input_support_checked(has_support, remember)
+            return False
+
         def worker():
             try:
                 has_support = adb.has_tv_input_support()
-                GLib.idle_add(self._on_tv_input_support_checked, has_support, True)
+                GLib.idle_add(on_checked, has_support, True)
             except Exception as e:
                 logger.debug(f"Failed to check TV Input support: {e}")
                 # Assume supported if check fails
-                GLib.idle_add(self._on_tv_input_support_checked, True)
+                GLib.idle_add(on_checked, True, False)
         
         threading.Thread(target=worker, name="tv-input-check", daemon=True).start()
 
@@ -1655,6 +1763,11 @@ class MainWindow(Adw.ApplicationWindow):
         if not adb or not adb.connected:
             return
         
+        def on_done(*volume) -> bool:
+            if adb is self._adb:  # not switched to another device meanwhile
+                self._on_volume_fetched(*volume)
+            return False
+
         def worker():
             try:
                 current, max_vol, is_muted = adb.get_volume_level()
@@ -1662,7 +1775,7 @@ class MainWindow(Adw.ApplicationWindow):
                 if adb is self._adb:  # not just disconnected
                     logger.error(f"Failed to get volume level: {e}")
                 return
-            GLib.idle_add(self._on_volume_fetched, current, max_vol, is_muted)
+            GLib.idle_add(on_done, current, max_vol, is_muted)
         
         threading.Thread(target=worker, daemon=True).start()
 
@@ -1820,12 +1933,13 @@ class MainWindow(Adw.ApplicationWindow):
         self,
         tv_ip: str,
         tv_adb: AdbTcpClient | None,
-        tv_scrcpy: ScrcpyServerController | AtvRemoteClient,
+        tv_scrcpy: ScrcpyServerController | AdbShellInput | AtvRemoteClient,
         tv_device_info: DeviceInfo,
     ) -> None:
         """Called when the connection to the TV for Input routing is ready (ADB or PIN pairing)."""
         self._tv_adb = tv_adb
         self._tv_scrcpy = tv_scrcpy
+        self._tv_connected_ip = tv_ip
         self._tv_device_info = tv_device_info
         self._tv_scrcpy_required = False  # Connection established
         self._tv_needs_pairing = False
@@ -1978,17 +2092,30 @@ class MainWindow(Adw.ApplicationWindow):
         self._tv_device_info = None
         
         # Get new TV IP
-        tv_ip = settings.get_string("tv-ip")
-        
+        tv_ip = settings.get_string("tv-ip").strip()
+
+        standby = self._standby
+        if standby and standby.ip == tv_ip and standby.input.connected:
+            # The device we just switched away from is the Input TV
+            self._standby = None
+            if not standby.adb:
+                standby.input.set_disconnect_handler(
+                    lambda: GLib.idle_add(self._on_tv_client_lost, standby.input)
+                )
+            self._on_tv_scrcpy_connected(tv_ip, standby.adb, standby.input, standby.info)
+            return
+        if tv_ip != self._connected_ip:
+            self._close_standby()  # only useful while the Input TV is the connected device
+
         # Start new connection if TV IP is set and different from connected device
-        if tv_ip and tv_ip.strip() and tv_ip.strip() != self._connected_ip:
+        if tv_ip and tv_ip != self._connected_ip:
             # Disable Input button until TV scrcpy connects
             self._tv_scrcpy_required = True
             self._tv_discovery_attempted = False  # Reset discovery flag for fresh connection attempt
             self._tv_needs_pairing = False
             self._remote_panel.set_input_button_sensitive(False)
             self._remote_panel.set_input_target(self._tv_display_name(), status=_("connecting…"))
-            self._start_tv_scrcpy_async(tv_ip.strip())
+            self._start_tv_scrcpy_async(tv_ip)
             logger.info(f"Connecting to Input TV {tv_ip}")
         else:
             # No TV routing needed - enable Input button

@@ -8,13 +8,17 @@ shell commands.
 
 from __future__ import annotations
 
+import logging
 import re
 import shlex
 import socket
+import threading
 from dataclasses import dataclass, replace
 
 from .i18n import _
 from .keystore import ensure_adb_keys_exist
+
+logger = logging.getLogger(__name__)
 
 
 # Largest ADB packet payload to send; see AdbTcpClient.connect()
@@ -241,6 +245,8 @@ class AdbTcpClient:
         self._port = port
         self._timeout_s = timeout_s
         self._device = None
+        # adb_shell sometimes loses a reply when commands run at the same time
+        self._shell_lock = threading.Lock()
         # Artist from the media notification, for the track in _artist_key
         self._artist_key: tuple[str, str] | None = None
         self._artist: str | None = None
@@ -352,8 +358,22 @@ class AdbTcpClient:
         dev = self._device
         if not dev:
             raise AdbConnectError("Not connected")
-        out = dev.shell(command)  # adb-shell returns a decoded string by default
+        with self._shell_lock:
+            out = dev.shell(command)  # adb-shell returns a decoded string by default
         return ShellResult(stdout=str(out) if out is not None else "")
+
+    def is_alive(self, timeout_s: float = 1.5) -> bool:
+        """Whether the device still answers on this connection. Blocking."""
+        dev = self._device
+        if not dev or not self._shell_lock.acquire(timeout=timeout_s):
+            return False
+        try:
+            return "ok" in dev.shell("echo ok", transport_timeout_s=timeout_s, read_timeout_s=timeout_s)
+        except Exception as e:
+            logger.debug(f"{self._host} doesn't answer: {e}")
+            return False
+        finally:
+            self._shell_lock.release()
 
     def take_screenshot(self) -> bytes:
         """Capture the TV's screen as PNG data. Blocking.
