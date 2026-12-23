@@ -3,9 +3,10 @@
 ## Build & run
 - `flatpak-builder --install --force-clean build-dir flatpak/io.github.erenseymen.android-tv-remote.yml` - local build, installs as branch `master` next to Flathub `stable`
 - `flatpak run --branch=master io.github.erenseymen.android-tv-remote` - run the local build (`--branch` is required while both are installed)
-- No test suite; host Python lacks `rsa`/`adb_shell`, so stub `gnome_adb_tv_remote.core.keystore` in `sys.modules` to import `core/adb_client.py` outside the Flatpak
+- `python3 -m pytest tests` - unit tests; `tests/conftest.py` stubs the modules host Python lacks (`rsa`, `keystore`)
 - Try source changes without rebuilding: `flatpak run --command=python3 --filesystem=$PWD:ro --env=PYTHONPATH=$PWD/src io.github.erenseymen.android-tv-remote//master <script>`
 - UI scripts: drive the real `MainWindow` with `GSETTINGS_BACKEND=memory`, another application id and `Gio.ApplicationFlags.NON_UNIQUE`, so a running app and its settings stay untouched
+- Real key presses without touching the desktop: run the script in `dbus-run-session -- mutter --headless --wayland --virtual-monitor 1280x1000 -- python3 <script>` and send keys with `org.gnome.Mutter.RemoteDesktop` (`NotifyKeyboardKeysym`)
 
 ## Testing against a device
 - `ADB_VENDOR_KEYS=~/.var/app/io.github.erenseymen.android-tv-remote/config/android-tv-remote/adb/adbkey adb connect <ip>:5555` - reuse the app's already-authorized key, so the TV shows no new prompt
@@ -15,6 +16,9 @@
 - MPRIS: `gdbus call --session -d org.mpris.MediaPlayer2.io.github.erenseymen.android-tv-remote -o /org/mpris/MediaPlayer2 -m org.freedesktop.DBus.Properties.GetAll org.mpris.MediaPlayer2.Player`
 
 ## Gotchas
+- scrcpy types text on a US keyboard and drops other characters (`ş`, `ı`); `pack_text` pastes those through the TV's clipboard, which needs `_PASTE_INTERVAL_S` between pastes
+- Before typing on a TV, check that a text field has the focus (`mInputShown=true`): a space or Enter presses the focused button, e.g. Install
+- App names come only from scrcpy-server's `list_apps=true`; with `cleanup=true` (input server) the jar deletes itself on the TV
 - `dumpsys` output format differs between Android versions (e.g. `state=3` vs `state=PLAYING(3)` on Android 14); keep parsers tolerant and check them against real dumps from old and new devices
 - `dumpsys media_session` lists several sessions; parse each one on its own
 - Chromecast sessions (package `com.google.android.apps.mediashell`) have only a title in `dumpsys media_session`; the artist comes from `dumpsys notification --noredact`

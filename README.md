@@ -29,6 +29,8 @@ A GTK-based remote control for Android TV devices. Pair with a PIN like Google's
 - **Multiple TVs**: Switch between the TVs you've used from the menu next to **Manage devices**; each one remembers whether it uses PIN pairing or ADB.
 - **Touchpad** *(ADB)*: Control a real mouse pointer on the TV: drag to move, click to select, right-click to go back, scroll with two fingers or the wheel. Not available on some older TVs (e.g. Android 8).
 - **Full Screen**: Press **F11** for a full-screen remote, with the touchpad next to it when connected over ADB.
+- **Open Apps and Links**: Pick any app of the TV from a searchable list *(ADB)*, or send a web address such as a YouTube video to the TV.
+- **Wake TV**: Turn on a TV you've connected to before with Wake-on-LAN, if it supports that.
 - **TV Screenshot** *(ADB)*: Capture the TV's screen, then copy it or save it to a file. Playing video usually appears black.
 - **TV Input Routing**: Dedicated dialog for switching HDMI sources, with smart support for multi-device setups (e.g., controlling TV inputs while connected to a streaming box).
 - **Desktop Integration**: Full MPRIS support for controlling playback from your desktop's media widgets, lock screen, and notifications.
@@ -62,6 +64,8 @@ A GTK-based remote control for Android TV devices. Pair with a PIN like Google's
 | **N** | Notifications |
 | **F11** | Full screen (not configurable) |
 
+Rewind, Fast Forward, Stop, Channel Up/Down, TV Guide, Info, Settings and the red, green, yellow and blue keys have no default shortcut; assign one under **More Keys** in Preferences.
+
 
 ## Installation
 
@@ -85,11 +89,11 @@ Works with most Android TV and Google TV devices, no developer options needed.
 2. Open **Manage devices**, scan the network and click **Connect** on your TV.
 3. Type the 6-character code shown on the TV. Pairing is only needed once.
 
-This uses the Android TV Remote protocol (ports 6466/6467). The Apps button, now-playing info, touchpad, screenshots and Android version display need ADB.
+This uses the Android TV Remote protocol (ports 6466/6467). The Apps button, app list, now-playing info, touchpad, screenshots and Android version display need ADB.
 
 ### Advanced setup: ADB
 
-Adds now-playing info, the touchpad, screenshots, device details and scrcpy-based input. Used automatically when port 5555 is open.
+Adds the app list, now-playing info, the touchpad, screenshots, device details and scrcpy-based input. Used automatically when port 5555 is open.
 
 1. Enable **Developer options** and **USB/Wireless debugging** on your TV.
 2. Ensure ADB over network is enabled on **port 5555**.
@@ -106,8 +110,11 @@ Adds now-playing info, the touchpad, screenshots, device details and scrcpy-base
 # Build and install locally
 flatpak-builder --install --force-clean build-dir flatpak/io.github.erenseymen.android-tv-remote.yml
 
-# Run locally
-flatpak run io.github.erenseymen.android-tv-remote
+# Run locally; --debug prints what the app is doing, please include it in bug reports
+flatpak run --branch=master io.github.erenseymen.android-tv-remote --debug
+
+# Run the unit tests
+python3 -m pytest tests
 ```
 
 ## Project Structure
@@ -122,6 +129,9 @@ android-tv-remote/
 │   │   ├── protobuf_lite.py      # Minimal protobuf wire-format encoder/decoder
 │   │   ├── scanner.py            # High-concurrency network discovery engine
 │   │   ├── scrcpy_controller.py  # Low-latency scrcpy-server protocol handler
+│   │   ├── adb_input.py          # Slow fallback input for TVs without scrcpy support
+│   │   ├── tv_apps.py            # List of the apps on the TV
+│   │   ├── wol.py                # Wake-on-LAN
 │   │   ├── mpris_service.py      # Linux Media Player (MPRIS) D-Bus integration
 │   │   ├── keystore.py           # Secure RSA key management for ADB Auth
 │   │   └── network_info.py       # Local network interface & subnet detection
@@ -131,6 +141,8 @@ android-tv-remote/
 │   │   ├── device_dialog.py      # Device discovery & pairing manager
 │   │   ├── touchpad_dialog.py    # Touchpad that moves a mouse pointer on the TV
 │   │   ├── screenshot_dialog.py  # TV screenshot preview, copy & save
+│   │   ├── apps_dialog.py        # Searchable list of the TV's apps
+│   │   ├── link_dialog.py        # Opens a web address on the TV
 │   │   ├── tv_remote_dialog.py   # HDMI/Input switching overlay
 │   │   ├── input_device_dialog.py # Multi-device routing selector
 │   │   ├── preferences_dialog.py # Keyboard shortcut & routing settings
