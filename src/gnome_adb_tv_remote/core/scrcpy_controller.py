@@ -141,6 +141,20 @@ AKEYCODE_MAP = {
 }
 
 
+def pack_text(text: str) -> bytes:
+    """The control message that types this text.
+
+    The server types text by pressing the keys of a virtual US keyboard, and
+    leaves out characters that have none (ş, ı, Cyrillic, emoji...). Such text
+    is pasted instead, which replaces the TV's clipboard and needs Android 7+.
+    """
+    data = text.encode("utf-8")
+    if text.isascii():
+        return struct.pack(">BI", SC_CONTROL_MSG_TYPE_INJECT_TEXT, len(data)) + data
+    # Sequence number (0: no acknowledgement wanted), then whether to paste
+    return struct.pack(">BQBI", SC_CONTROL_MSG_TYPE_SET_CLIPBOARD, 0, 1, len(data)) + data
+
+
 class ScrcpyError(Exception):
     """Base exception for scrcpy-related errors."""
 
@@ -550,25 +564,13 @@ class ScrcpyServerController:
 
     def send_text(self, text: str) -> None:
         """
-        Send text input to the device.
+        Type text into the focused text field on the device.
 
         Args:
             text: Text string to send
         """
-        # Encode text as UTF-8
-        text_bytes = text.encode("utf-8")
-        text_len = len(text_bytes)
-
-        # Control message format for text:
-        # - type (1 byte): SC_CONTROL_MSG_TYPE_INJECT_TEXT = 1
-        # - length (4 bytes, big-endian)
-        # - text (variable length)
-        msg = struct.pack(
-            ">BI",
-            SC_CONTROL_MSG_TYPE_INJECT_TEXT,
-            text_len,
-        ) + text_bytes
-        self._scrcpy_send(msg)
+        if text:
+            self._scrcpy_send(pack_text(text))
 
     def _uhid_create(self, hid_id: int, descriptor: bytes) -> None:
         """Plug a virtual USB device into the TV."""
