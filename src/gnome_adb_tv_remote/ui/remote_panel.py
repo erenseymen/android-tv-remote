@@ -1124,6 +1124,23 @@ class RemotePanel(Gtk.Box):
         # Update mute button icon based on muted state
         self._update_mute_button_icon()
 
+    @property
+    def volume_known(self) -> bool:
+        """Whether the connected device has reported its volume."""
+        return self._volume_initialized
+
+    @property
+    def volume_max(self) -> int:
+        return self._volume_max
+
+    def reset_volume(self) -> None:
+        """Forget the volume of a device that is no longer connected."""
+        self._volume_initialized = False
+        self._is_muted = False
+        self._volume_slider.set_sensitive(False)
+        self._mute_button.set_sensitive(False)
+        self._update_mute_button_icon()
+
     def _update_mute_button_icon(self) -> None:
         """Update the mute button icon based on current muted state."""
         if self._mute_button:

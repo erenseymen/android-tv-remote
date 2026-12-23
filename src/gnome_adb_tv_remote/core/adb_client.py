@@ -398,8 +398,13 @@ class AdbTcpClient:
 
         Returns:
             Tuple of (current_volume, max_volume, is_muted).
+
+        Raises:
+            RuntimeError: The device didn't report its volume.
         """
         result = self.shell("dumpsys audio | sed -n '/- STREAM_MUSIC:/,/- STREAM_/p' | head -10")
+        if "Max:" not in result.stdout:
+            raise RuntimeError(f"Unexpected dumpsys audio output: {result.stdout[:100]!r}")
         
         # Parse output like:
         # - STREAM_MUSIC:

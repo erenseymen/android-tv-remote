@@ -124,6 +124,7 @@ class MprisService:
         on_previous: Optional[Callable[[], None]] = None,
         on_raise: Optional[Callable[[], None]] = None,
         on_quit: Optional[Callable[[], None]] = None,
+        on_volume: Optional[Callable[[float], None]] = None,
     ) -> None:
         """Initialize the MPRIS service.
         
@@ -136,6 +137,10 @@ class MprisService:
             on_previous: Callback for Previous action.
             on_raise: Callback for Raise (show window) action.
             on_quit: Callback for Quit action.
+            on_volume: Callback for setting the volume (0.0 to 1.0).
+
+        The callbacks report a changed playback state or volume back with
+        set_playback_status() and set_volume().
         """
         self._on_play_pause = on_play_pause
         self._on_play = on_play
@@ -145,10 +150,11 @@ class MprisService:
         self._on_previous = on_previous
         self._on_raise = on_raise
         self._on_quit = on_quit
+        self._on_volume = on_volume
 
         self._connection: Optional[Gio.DBusConnection] = None
         self._bus_name_id: int = 0
-        self._object_id: int = 0
+        self._object_ids: list[int] = []
         self._node_info: Optional[Gio.DBusNodeInfo] = None
         
         # Player state
@@ -184,41 +190,24 @@ class MprisService:
                 logger.error("Failed to get session bus")
                 return
             
-            # Register the object
-            interface_info = self._node_info.lookup_interface("org.mpris.MediaPlayer2")
-            player_interface_info = self._node_info.lookup_interface("org.mpris.MediaPlayer2.Player")
-            properties_interface_info = self._node_info.lookup_interface("org.freedesktop.DBus.Properties")
-            
             # Register all interfaces on the same object path
-            self._object_id = self._connection.register_object(
-                MPRIS_OBJECT_PATH,
-                properties_interface_info,
-                self._handle_method_call,
-                self._handle_get_property,
-                self._handle_set_property,
-            )
-            
-            if self._object_id == 0:
-                logger.error("Failed to register MPRIS object")
-                return
-                
-            # Register additional interfaces
-            self._connection.register_object(
-                MPRIS_OBJECT_PATH,
-                interface_info,
-                self._handle_method_call,
-                self._handle_get_property,
-                self._handle_set_property,
-            )
-            
-            self._connection.register_object(
-                MPRIS_OBJECT_PATH,
-                player_interface_info,
-                self._handle_method_call,
-                self._handle_get_property,
-                self._handle_set_property,
-            )
-            
+            for name in (
+                "org.freedesktop.DBus.Properties",
+                "org.mpris.MediaPlayer2",
+                "org.mpris.MediaPlayer2.Player",
+            ):
+                object_id = self._connection.register_object(
+                    MPRIS_OBJECT_PATH,
+                    self._node_info.lookup_interface(name),
+                    self._handle_method_call,
+                    self._handle_get_property,
+                    self._handle_set_property,
+                )
+                if object_id == 0:
+                    logger.error(f"Failed to register MPRIS interface {name}")
+                    return
+                self._object_ids.append(object_id)
+
             # Own the bus name
             self._bus_name_id = Gio.bus_own_name_on_connection(
                 self._connection,
@@ -239,10 +228,10 @@ class MprisService:
             Gio.bus_unown_name(self._bus_name_id)
             self._bus_name_id = 0
             
-        if self._object_id != 0 and self._connection:
-            self._connection.unregister_object(self._object_id)
-            self._object_id = 0
-            
+        for object_id in self._object_ids:
+            self._connection.unregister_object(object_id)
+        self._object_ids.clear()
+
         self._connection = None
         logger.info("MPRIS service stopped")
     
@@ -390,26 +379,18 @@ class MprisService:
                 if method_name == "PlayPause":
                     if self._on_play_pause:
                         self._on_play_pause()
-                    # Toggle playback status
-                    if self._playback_status == "Playing":
-                        self.set_playback_status("Paused")
-                    else:
-                        self.set_playback_status("Playing")
                     invocation.return_value(None)
                 elif method_name == "Play":
                     if self._on_play:
                         self._on_play()
-                    self.set_playback_status("Playing")
                     invocation.return_value(None)
                 elif method_name == "Pause":
                     if self._on_pause:
                         self._on_pause()
-                    self.set_playback_status("Paused")
                     invocation.return_value(None)
                 elif method_name == "Stop":
                     if self._on_stop:
                         self._on_stop()
-                    self.set_playback_status("Stopped")
                     invocation.return_value(None)
                 elif method_name == "Next":
                     if self._on_next:
@@ -579,7 +560,10 @@ class MprisService:
         """Set a property value."""
         if interface_name == "org.mpris.MediaPlayer2.Player":
             if property_name == "Volume":
-                self._volume = value.get_double()
+                if self._on_volume and self._can_control:
+                    # Set has already unpacked it; GDBus passes a variant
+                    volume = value.get_double() if isinstance(value, GLib.Variant) else float(value)
+                    self._on_volume(max(0.0, min(1.0, volume)))
                 return True
             elif property_name == "LoopStatus":
                 # Not implemented - TV doesn't support loop control

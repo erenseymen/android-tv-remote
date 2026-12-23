@@ -127,6 +127,7 @@ class MainWindow(Adw.ApplicationWindow):
             on_previous=self._on_mpris_previous,
             on_raise=self._on_mpris_raise,
             on_quit=self._on_mpris_quit,
+            on_volume=self._on_mpris_volume,
         )
         self._mpris.start()
         self._mpris_poll_timer_id: int = 0  # Timer ID for media info polling
@@ -657,6 +658,7 @@ class MainWindow(Adw.ApplicationWindow):
         self._remote_panel.set_sensitive(connected and scrcpy_ready)
         if not connected:
             self._remote_panel.update_device_info(None, None)
+            self._remote_panel.reset_volume()
             self._stop_mpris_media_polling()
             self._mpris.set_device_connected(False)
             self._remote_panel.update_now_playing(playback_status="Stopped")
@@ -1294,17 +1296,21 @@ class MainWindow(Adw.ApplicationWindow):
                 self._show_playback_status("Paused" if current == "Playing" else "Playing")
             
             # Update volume state in UI when volume keys are pressed
-            if keycode == "KEYCODE_VOLUME_MUTE":
+            if not self._remote_panel.volume_known:
+                pass  # shown once the TV has reported it
+            elif keycode == "KEYCODE_VOLUME_MUTE":
+                self._last_volume_change_time = time.time()
                 self._remote_panel.toggle_mute()
+                self._schedule_volume_refresh()
             elif keycode == "KEYCODE_VOLUME_UP":
                 self._last_volume_change_time = time.time()
-                self._current_volume = min(self._current_volume + 1, self._remote_panel._volume_max)
-                self._remote_panel.update_volume(self._current_volume, self._remote_panel._volume_max, False)
+                self._current_volume = min(self._current_volume + 1, self._remote_panel.volume_max)
+                self._remote_panel.update_volume(self._current_volume, self._remote_panel.volume_max, False)
                 self._schedule_volume_refresh()
             elif keycode == "KEYCODE_VOLUME_DOWN":
                 self._last_volume_change_time = time.time()
                 self._current_volume = max(self._current_volume - 1, 0)
-                self._remote_panel.update_volume(self._current_volume, self._remote_panel._volume_max, False)
+                self._remote_panel.update_volume(self._current_volume, self._remote_panel.volume_max, False)
                 self._schedule_volume_refresh()
         except Exception as e:
             logger.error(f"scrcpy keyevent failed: {e}")
@@ -1572,6 +1578,7 @@ class MainWindow(Adw.ApplicationWindow):
             for _ in range(abs(diff)):
                 scrcpy.send_keycode(keycode)
             self._current_volume = new_volume
+            self._mpris.set_volume(new_volume / self._remote_panel.volume_max)
             # Schedule debounced refresh to sync with actual device volume
             self._schedule_volume_refresh()
         except Exception as e:
@@ -1914,6 +1921,14 @@ class MainWindow(Adw.ApplicationWindow):
     def _on_mpris_previous(self) -> None:
         self._send_media_key("KEYCODE_MEDIA_PREVIOUS", "KEYCODE_MEDIA_PREVIOUS")
 
+    def _on_mpris_volume(self, volume: float) -> None:
+        if not self._remote_panel.volume_known:
+            return
+        maximum = self._remote_panel.volume_max
+        level = round(volume * maximum)
+        self._on_volume_change(level)
+        self._remote_panel.update_volume(level, maximum, False)
+
     def _on_mpris_raise(self) -> None:
         """Handle MPRIS Raise command - bring window to front."""
         self.present()
@@ -1942,7 +1957,7 @@ class MainWindow(Adw.ApplicationWindow):
             self._mpris_poll_timer_id = 0
     
     def _poll_media_info(self) -> bool:
-        """Fetch media info from device and update MPRIS.
+        """Fetch media info and volume from the device; update the panel and MPRIS.
         
         Returns True to continue polling, False to stop.
         """
@@ -1956,22 +1971,32 @@ class MainWindow(Adw.ApplicationWindow):
         self._media_poll_running = True
         started = time.monotonic()
 
-        def on_done(media_info, ok: bool) -> bool:
+        def on_done(media_info, volume, ok: bool) -> bool:
             self._media_poll_running = False
             if adb is not self._adb:
                 return False  # replaced meanwhile, e.g. by a protocol switch
             if not ok:
                 self._handle_connection_drop()
-            elif started >= self._media_state_hold_until:
+                return False
+            if volume:
+                self._on_volume_fetched(*volume)
+            if started >= self._media_state_hold_until:
                 self._on_media_info_fetched(media_info)
             return False
 
         def worker():
             try:
-                GLib.idle_add(on_done, adb.get_media_session_info(), True)
+                media_info = adb.get_media_session_info()
             except Exception as e:
                 logger.debug(f"Failed to fetch media info: {e}")
-                GLib.idle_add(on_done, None, False)
+                GLib.idle_add(on_done, None, None, False)
+                return
+            try:
+                volume = adb.get_volume_level()
+            except Exception as e:
+                logger.debug(f"Failed to fetch the volume: {e}")
+                volume = None
+            GLib.idle_add(on_done, media_info, volume, True)
         
         threading.Thread(target=worker, daemon=True).start()
         return True  # Continue polling
