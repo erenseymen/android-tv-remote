@@ -15,6 +15,8 @@ gi.require_version("Gdk", "4.0")
 
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
+from ..core.i18n import _  # noqa: E402
+
 
 def web_address(text: str) -> str | None:
     """The text if it is a complete web address, otherwise None."""
@@ -32,8 +34,8 @@ class LinkDialog(Adw.AlertDialog):
 
     def __init__(self, on_open: Callable[[str], None]) -> None:
         super().__init__(
-            heading="Open Link on TV",
-            body="The TV opens the link in a matching app, such as YouTube, or in a browser.",
+            heading=_("Open Link on TV"),
+            body=_("The TV opens the link in a matching app, such as YouTube, or in a browser."),
         )
         self._on_open = on_open
 
@@ -45,8 +47,8 @@ class LinkDialog(Adw.AlertDialog):
         self._entry.connect("changed", self._on_changed)
         self.set_extra_child(self._entry)
 
-        self.add_response("cancel", "Cancel")
-        self.add_response("open", "Open")
+        self.add_response("cancel", _("Cancel"))
+        self.add_response("open", _("Open"))
         self.set_response_appearance("open", Adw.ResponseAppearance.SUGGESTED)
         self.set_response_enabled("open", False)
         self.set_default_response("open")

@@ -26,6 +26,7 @@ from .preferences_dialog import (  # noqa: E402
 )
 from .ui_utils import create_icon, flash_button  # noqa: E402
 from ..core.adb_client import DeviceInfo  # noqa: E402
+from ..core.i18n import _  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -154,7 +155,7 @@ class TvRemoteDialog(Adw.Window):
         """Update button tooltips with keyboard shortcuts."""
         for keycode, button in self._keycode_buttons.items():
             action = KEYCODE_ACTIONS[keycode]
-            label = ACTION_LABELS[action]
+            label = _(ACTION_LABELS[action])
             shortcut_text = get_action_tooltip(action, self._settings)
             button.set_tooltip_text(f"{label}: {shortcut_text}" if shortcut_text else label)
 
@@ -225,11 +226,11 @@ class TvRemoteDialog(Adw.Window):
         self._keycode_buttons: dict[str, Gtk.Button] = {}
 
         # D-pad buttons
-        self._add_key_button("Up", "KEYCODE_DPAD_UP", 1, 0, grid, icon_name="keyboard_arrow_up-symbolic.svg")
-        self._add_key_button("Left", "KEYCODE_DPAD_LEFT", 0, 1, grid, icon_name="keyboard_arrow_left-symbolic.svg")
-        self._add_key_button("Enter", "KEYCODE_DPAD_CENTER", 1, 1, grid, icon_name="fiber_manual_record-symbolic.svg")
-        self._add_key_button("Right", "KEYCODE_DPAD_RIGHT", 2, 1, grid, icon_name="keyboard_arrow_right-symbolic.svg")
-        self._add_key_button("Down", "KEYCODE_DPAD_DOWN", 1, 2, grid, icon_name="keyboard_arrow_down-symbolic.svg")
+        self._add_key_button(_("Up"), "KEYCODE_DPAD_UP", 1, 0, grid, icon_name="keyboard_arrow_up-symbolic.svg")
+        self._add_key_button(_("Left"), "KEYCODE_DPAD_LEFT", 0, 1, grid, icon_name="keyboard_arrow_left-symbolic.svg")
+        self._add_key_button(_("Enter"), "KEYCODE_DPAD_CENTER", 1, 1, grid, icon_name="fiber_manual_record-symbolic.svg")
+        self._add_key_button(_("Right"), "KEYCODE_DPAD_RIGHT", 2, 1, grid, icon_name="keyboard_arrow_right-symbolic.svg")
+        self._add_key_button(_("Down"), "KEYCODE_DPAD_DOWN", 1, 2, grid, icon_name="keyboard_arrow_down-symbolic.svg")
 
         content.append(grid)
 

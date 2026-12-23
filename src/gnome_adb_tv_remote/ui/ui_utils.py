@@ -8,6 +8,8 @@ and panels, including icon loading and button visual feedback.
 from __future__ import annotations
 
 import os
+import sys
+from pathlib import Path
 
 import gi
 
@@ -19,17 +21,17 @@ from gi.repository import Gio, GLib, Gtk  # noqa: E402
 def get_icons_dir() -> str:
     """Get the path to the material icons directory.
     
-    Checks Flatpak path first, then falls back to local development path.
+    Looks below the prefix this package is installed in (/app in Flatpak), then
+    falls back to the source tree.
     
     Returns:
         Absolute path to the icons directory.
     """
-    # Check Flatpak path first
-    flatpak_path = "/app/share/io.github.erenseymen.android-tv-remote/icons/material"
-    if os.path.exists(flatpak_path):
-        return flatpak_path
-    # Fallback to local development path
-    return os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../data/icons/material"))
+    for prefix in (*Path(__file__).resolve().parents, Path(sys.prefix)):
+        directory = prefix / "share/io.github.erenseymen.android-tv-remote/icons/material"
+        if directory.is_dir():
+            return str(directory)
+    return str(Path(__file__).resolve().parents[3] / "data/icons/material")
 
 
 # Cached icons directory path

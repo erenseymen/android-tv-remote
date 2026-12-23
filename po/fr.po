@@ -1,0 +1,845 @@
+# French translations for TV Remote.
+# Copyright (C) 2026 Eren Seymen
+# This file is distributed under the same license as the TV Remote package.
+# Automatically generated, 2026.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: TV Remote\n"
+"Report-Msgid-Bugs-To: https://github.com/erenseymen/android-tv-remote/issues\n"
+"POT-Creation-Date: 2026-12-24 20:52+0300\n"
+"PO-Revision-Date: 2026-12-23 04:49+0300\n"
+"Last-Translator: Automatically generated\n"
+"Language-Team: none\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "TV Remote"
+msgstr "TV Remote"
+
+msgid "Control an Android TV over the network via ADB"
+msgstr "Contrôler une Android TV sur le réseau via ADB"
+
+msgid "android;tv;remote;adb;control;network;media;smart;entertainment;google;"
+msgstr "android;tv;télécommande;remote;adb;contrôle;réseau;média;télévision;streaming;google;"
+
+msgid "Control an Android TV over the network"
+msgstr "Contrôler une Android TV sur le réseau"
+
+msgid "Eren Seymen"
+msgstr "Eren Seymen"
+
+msgid "TV Remote is an application that lets you control your Android TV from your Linux desktop. It discovers Android TV devices on your local network, pairs with them using a PIN shown on the TV (or connects via ADB), and provides an intuitive remote control interface."
+msgstr "TV Remote permet de contrôler votre Android TV depuis votre bureau Linux. L'application détecte les appareils Android TV du réseau local, s'y associe avec un code PIN affiché sur la TV (ou s'y connecte via ADB) et offre une interface de télécommande intuitive."
+
+msgid "Features:"
+msgstr "Fonctionnalités :"
+
+msgid "Automatic network scanning to discover Android TV devices"
+msgstr "Recherche automatique des appareils Android TV sur le réseau"
+
+msgid "PIN pairing without developer options, like Google's TV remote app"
+msgstr "Association par code PIN sans options pour les développeurs, comme l'application de télécommande de Google"
+
+msgid "Low-latency input (35-70ms) using scrcpy-server technology"
+msgstr "Commandes à faible latence (35-70 ms) grâce à scrcpy-server"
+
+msgid "Full D-pad navigation, volume controls, and media buttons"
+msgstr "Navigation complète, réglage du volume et boutons multimédias"
+
+msgid "Keyboard shortcuts for all remote functions"
+msgstr "Raccourcis clavier pour toutes les fonctions de la télécommande"
+
+msgid "Text input for searching and typing on your TV"
+msgstr "Saisie de texte pour rechercher et écrire sur la TV"
+
+msgid "Open apps and web links on the TV"
+msgstr "Ouverture d'applications et de liens web sur la TV"
+
+msgid "Auto-connect to last used device on startup"
+msgstr "Connexion automatique au dernier appareil utilisé au démarrage"
+
+msgid "Modern GTK/Libadwaita design"
+msgstr "Interface GTK/Libadwaita moderne"
+
+msgid "Setup: Scan for your TV, click Connect and enter the code shown on the TV. That is all you need for remote control. If you also want now-playing info and device details, enable ADB over network (port 5555) on the TV."
+msgstr "Configuration : recherchez votre TV, cliquez sur Connecter et saisissez le code affiché sur la TV. Cela suffit pour la télécommande. Pour obtenir aussi les informations de lecture et les détails de l'appareil, activez ADB sur le réseau (port 5555) sur la TV."
+
+msgid "Main remote control interface (Dark)"
+msgstr "Interface principale de la télécommande (sombre)"
+
+msgid "Main remote control interface (Light)"
+msgstr "Interface principale de la télécommande (claire)"
+
+msgid "Android"
+msgstr "Android"
+
+msgid "TV"
+msgstr "TV"
+
+msgid "Remote"
+msgstr "Télécommande"
+
+msgid "ADB"
+msgstr "ADB"
+
+msgid "Control"
+msgstr "Contrôle"
+
+msgid "Authorize this computer on the TV, then retry."
+msgstr "Autorisez cet ordinateur sur la TV, puis réessayez."
+
+msgid "ADB connection failed"
+msgstr "Échec de la connexion ADB"
+
+msgid "Open App on TV"
+msgstr "Ouvrir une application sur la TV"
+
+msgid "Reload"
+msgstr "Actualiser"
+
+msgid "Search apps"
+msgstr "Rechercher une application"
+
+msgid "No Apps Found"
+msgstr "Aucune application trouvée"
+
+msgid "Couldn't List the Apps"
+msgstr "Impossible de lister les applications"
+
+msgid "Couldn't update the list of apps"
+msgstr "Impossible de mettre à jour la liste des applications"
+
+msgid "PIN pairing"
+msgstr "Association par PIN"
+
+msgid "USB debugging (ADB)"
+msgstr "Débogage USB (ADB)"
+
+msgid "Connect to Device"
+msgstr "Se connecter à un appareil"
+
+msgid "Connect"
+msgstr "Connecter"
+
+#, python-brace-format
+msgid "Connect with {protocol}"
+msgstr "Se connecter avec : {protocol}"
+
+msgid "Forget Device"
+msgstr "Oublier l'appareil"
+
+msgid "Choose how to connect"
+msgstr "Choisir le mode de connexion"
+
+#, python-brace-format
+msgid "Connected with {protocol}"
+msgstr "Connecté avec : {protocol}"
+
+#, python-brace-format
+msgid "Switch to {protocol}"
+msgstr "Passer à : {protocol}"
+
+msgid "Already pairing with another device"
+msgstr "Association déjà en cours avec un autre appareil"
+
+#, python-brace-format
+msgid "ADB isn't reachable on {ip}: enable USB debugging and network ADB (port 5555)"
+msgstr "ADB est inaccessible sur {ip} : activez le débogage USB et ADB sur le réseau (port 5555)"
+
+#, python-brace-format
+msgid "{ip} doesn't offer PIN pairing (Android TV Remote service, port 6466)"
+msgstr "{ip} ne propose pas l'association par PIN (service Android TV Remote, port 6466)"
+
+msgid "Scan for devices"
+msgstr "Rechercher des appareils"
+
+msgid "Current Connection"
+msgstr "Connexion actuelle"
+
+msgid "Switch"
+msgstr "Changer"
+
+msgid "Device IP (e.g. 192.168.1.50)"
+msgstr "IP de l'appareil (ex. 192.168.1.50)"
+
+msgid "Enter an IP address"
+msgstr "Saisissez une adresse IP"
+
+msgid "Invalid IP address"
+msgstr "Adresse IP non valide"
+
+msgid "Stopping scan…"
+msgstr "Arrêt de la recherche…"
+
+msgid "No private IPv4 networks found to scan"
+msgstr "Aucun réseau IPv4 privé à analyser"
+
+msgid "Scanning…"
+msgstr "Recherche…"
+
+#, python-brace-format
+msgid "Scanning {scanned}/{total}"
+msgstr "Recherche : {scanned}/{total}"
+
+msgid "Pairing"
+msgstr "Association"
+
+msgid "Paired"
+msgstr "Associé"
+
+msgid "Scan stopped"
+msgstr "Recherche arrêtée"
+
+#, python-brace-format
+msgid "Scan finished ({count} device found)"
+msgid_plural "Scan finished ({count} devices found)"
+msgstr[0] "Recherche terminée ({count} appareil trouvé)"
+msgstr[1] "Recherche terminée ({count} appareils trouvés)"
+
+msgid "How to Setup"
+msgstr "Configuration"
+
+msgid "About"
+msgstr "À propos"
+
+msgid "Quick Setup (PIN Pairing)"
+msgstr "Configuration rapide (association par PIN)"
+
+msgid "Works with most Android TV and Google TV devices without developer options."
+msgstr "Fonctionne avec la plupart des appareils Android TV et Google TV sans options pour les développeurs."
+
+msgid "1. Same Network"
+msgstr "1. Même réseau"
+
+msgid "Make sure your TV and this computer are on the same network."
+msgstr "Assurez-vous que la TV et cet ordinateur sont sur le même réseau."
+
+msgid "2. Connect"
+msgstr "2. Connecter"
+
+msgid "Open 'Manage devices', scan the network and click Connect on your TV."
+msgstr "Ouvrez « Gérer les appareils », analysez le réseau et cliquez sur Connecter en face de votre TV."
+
+msgid "3. Enter the Code"
+msgstr "3. Saisir le code"
+
+msgid "Type the 6-character code shown on the TV screen. Pairing is only needed once."
+msgstr "Saisissez le code à 6 caractères affiché sur la TV. L'association n'est nécessaire qu'une fois."
+
+msgid "Advanced Setup (ADB)"
+msgstr "Configuration avancée (ADB)"
+
+msgid "PIN pairing is enough for remote control. ADB adds now-playing info, device details and low-latency input via scrcpy. Used automatically when port 5555 is open. Switch between ADB and PIN pairing any time in 'Manage devices'."
+msgstr "L'association par PIN suffit pour la télécommande. ADB ajoute les informations de lecture, les détails de l'appareil et des commandes à faible latence via scrcpy. Il est utilisé automatiquement si le port 5555 est ouvert. Vous pouvez passer d'ADB à l'association par PIN à tout moment dans « Gérer les appareils »."
+
+msgid "1. Enable Developer Options"
+msgstr "1. Activer les options pour les développeurs"
+
+msgid "Go to Settings > Device Preferences > About. Find 'Build' and click it 7 times until developer mode is enabled."
+msgstr "Allez dans Paramètres > Préférences relatives à l'appareil > À propos. Cliquez 7 fois sur « Build » jusqu'à l'activation du mode développeur."
+
+msgid "2. Enable ADB Debugging"
+msgstr "2. Activer le débogage ADB"
+
+msgid "Go to Settings > Device Preferences > Developer Options. Enable 'USB debugging' or 'Wireless debugging'."
+msgstr "Allez dans Paramètres > Préférences relatives à l'appareil > Options pour les développeurs. Activez « Débogage USB » ou « Débogage sans fil »."
+
+msgid "3. Enable Network Port"
+msgstr "3. Activer le port réseau"
+
+msgid "Ensure the TV is listening on port 5555. Some devices may require connecting via USB first and running 'adb tcpip 5555'."
+msgstr "Assurez-vous que la TV écoute sur le port 5555. Certains appareils doivent d'abord être connectés en USB pour exécuter « adb tcpip 5555 »."
+
+msgid "4. Authorize Connection"
+msgstr "4. Autoriser la connexion"
+
+msgid "When you try to connect from this app, look at your TV screen and 'Always allow' the connection request."
+msgstr "Lors de la connexion depuis cette application, regardez l'écran de la TV et choisissez « Toujours autoriser »."
+
+msgid "Android TV device"
+msgstr "Appareil Android TV"
+
+msgid "Input Device"
+msgstr "Appareil pour la source"
+
+msgid "This device has no TV inputs. Choose your TV, and the Input button will switch the TV's inputs from here."
+msgstr "Cet appareil n'a pas d'entrées TV. Choisissez votre TV pour changer ses entrées d'ici avec le bouton Source."
+
+msgid "Choose the TV that the Input button controls."
+msgstr "Choisissez la TV contrôlée par le bouton Source."
+
+msgid "Use Connected Device"
+msgstr "Utiliser l'appareil connecté"
+
+msgid "Send the Input button to the connected device again"
+msgstr "Envoyer à nouveau le bouton Source à l'appareil connecté"
+
+msgid "Search again"
+msgstr "Rechercher à nouveau"
+
+msgid "Select"
+msgstr "Sélectionner"
+
+msgid "Current"
+msgstr "Actuel"
+
+msgid "Has TV inputs"
+msgstr "Possède des entrées TV"
+
+msgid "No TV inputs"
+msgstr "Aucune entrée TV"
+
+msgid "No local network found."
+msgstr "Aucun réseau local trouvé."
+
+msgid "Searching for devices…"
+msgstr "Recherche d'appareils…"
+
+msgid ""
+"No other devices found.\n"
+"Make sure the TV is on and on the same network."
+msgstr ""
+"Aucun autre appareil trouvé.\n"
+"Vérifiez que la TV est allumée et sur le même réseau."
+
+msgid "Connecting…"
+msgstr "Connexion…"
+
+msgid "The connection wasn't allowed on the TV."
+msgstr "La connexion n'a pas été autorisée sur la TV."
+
+msgid "The device isn't reachable. Is it turned on?"
+msgstr "L'appareil est inaccessible. Est-il allumé ?"
+
+msgid "Allow the connection on the TV…"
+msgstr "Autorisez la connexion sur la TV…"
+
+msgid "Could not connect to the TV."
+msgstr "Impossible de se connecter à la TV."
+
+msgid "Open Link on TV"
+msgstr "Ouvrir un lien sur la TV"
+
+msgid "The TV opens the link in a matching app, such as YouTube, or in a browser."
+msgstr "La TV ouvre le lien dans une application adaptée, comme YouTube, ou dans un navigateur."
+
+msgid "Cancel"
+msgstr "Annuler"
+
+msgid "Open"
+msgstr "Ouvrir"
+
+msgid "Starting…"
+msgstr "Démarrage…"
+
+msgid "Open App"
+msgstr "Ouvrir une application"
+
+msgid "Switch TV"
+msgstr "Changer de TV"
+
+msgid "Wake TV"
+msgstr "Réveiller la TV"
+
+msgid "Power"
+msgstr "Alimentation"
+
+#, python-brace-format
+msgid "Power: {keys}"
+msgstr "Alimentation : {keys}"
+
+msgid "Open Link…"
+msgstr "Ouvrir un lien…"
+
+msgid "Touchpad"
+msgstr "Pavé tactile"
+
+msgid "Take Screenshot"
+msgstr "Capturer l'écran"
+
+msgid "Manage devices"
+msgstr "Gérer les appareils"
+
+msgid "Instructions"
+msgstr "Instructions"
+
+msgid "Preferences"
+msgstr "Préférences"
+
+msgid "More"
+msgstr "Plus"
+
+msgid "Not connected"
+msgstr "Non connecté"
+
+msgid "Reconnect"
+msgstr "Reconnecter"
+
+msgid "Close Touchpad"
+msgstr "Fermer le pavé tactile"
+
+#, python-brace-format
+msgid "Could not connect to {ip}"
+msgstr "Impossible de se connecter à {ip}"
+
+msgid "Searching for device…"
+msgstr "Recherche de l'appareil…"
+
+#, python-brace-format
+msgid "{model} was not found on the network"
+msgstr "{model} est introuvable sur le réseau"
+
+msgid "There is no other TV to switch to."
+msgstr "Il n'y a pas d'autre TV vers laquelle basculer."
+
+msgid "Already connecting…"
+msgstr "Connexion déjà en cours…"
+
+msgid "The touchpad needs an ADB connection."
+msgstr "Le pavé tactile nécessite une connexion ADB."
+
+msgid "This TV doesn't allow a virtual mouse."
+msgstr "Cette TV n'autorise pas de souris virtuelle."
+
+msgid "Opening apps needs an ADB connection."
+msgstr "L'ouverture d'applications nécessite une connexion ADB."
+
+#, python-brace-format
+msgid "Could not open {app}"
+msgstr "Impossible d'ouvrir {app}"
+
+msgid "The TV couldn't open the link"
+msgstr "La TV n'a pas pu ouvrir le lien"
+
+msgid "Device is not connected."
+msgstr "L'appareil n'est pas connecté."
+
+msgid "Could not reach the network"
+msgstr "Le réseau est inaccessible"
+
+msgid "Waking TV…"
+msgstr "Réveil de la TV…"
+
+msgid "Screenshots need an ADB connection."
+msgstr "Les captures d'écran nécessitent une connexion ADB."
+
+#, python-brace-format
+msgid "Connecting to {ip}…"
+msgstr "Connexion à {ip}…"
+
+msgid "Authorization required"
+msgstr "Autorisation requise"
+
+msgid "Connection failed"
+msgstr "Échec de la connexion"
+
+#, python-brace-format
+msgid "Successfully connected to {ip}!"
+msgstr "Connecté à {ip} !"
+
+#, python-brace-format
+msgid "Lost connection to {ip}"
+msgstr "Connexion à {ip} perdue"
+
+msgid "The TV didn't wake up. It may not support waking over the network."
+msgstr "La TV ne s'est pas réveillée. Elle ne prend peut-être pas en charge le réveil par le réseau."
+
+msgid "Reconnecting…"
+msgstr "Reconnexion…"
+
+msgid "Paired with TV"
+msgstr "Associé à la TV"
+
+msgid "Fast input isn't available on this TV, so it will respond slowly"
+msgstr "Les commandes rapides ne sont pas disponibles sur cette TV, elle répondra lentement"
+
+msgid "Nothing happened? Choose a device with TV inputs."
+msgstr "Rien ne s'est passé ? Choisissez un appareil avec des entrées TV."
+
+msgid "Choose…"
+msgstr "Choisir…"
+
+msgid "Still connecting…"
+msgstr "Connexion toujours en cours…"
+
+msgid "Disconnected from device."
+msgstr "Déconnecté de l'appareil."
+
+msgid "The Apps button needs an ADB connection."
+msgstr "Le bouton Applications nécessite une connexion ADB."
+
+msgid "Failed to send command to TV."
+msgstr "Échec de l'envoi de la commande à la TV."
+
+msgid "Failed to send long-press to TV."
+msgstr "Échec de l'envoi de l'appui long à la TV."
+
+msgid "Failed to send text input to TV."
+msgstr "Échec de l'envoi du texte à la TV."
+
+msgid "Failed to open notifications."
+msgstr "Impossible d'ouvrir les notifications."
+
+#, python-brace-format
+msgid "Input button now controls {device}"
+msgstr "Le bouton Source contrôle maintenant {device}"
+
+msgid "Input button now controls the connected device"
+msgstr "Le bouton Source contrôle maintenant l'appareil connecté"
+
+msgid "the TV"
+msgstr "la TV"
+
+msgid "needs pairing"
+msgstr "association requise"
+
+msgid "not reachable"
+msgstr "inaccessible"
+
+msgid "searching…"
+msgstr "recherche…"
+
+msgid "connecting…"
+msgstr "connexion…"
+
+msgid "not found"
+msgstr "introuvable"
+
+msgid "Pairing…"
+msgstr "Association…"
+
+msgid "This TV doesn't support PIN pairing. Update \"Android TV Remote Service\" from the Play Store on the TV, or use ADB."
+msgstr "Cette TV ne prend pas en charge l'association par PIN. Mettez à jour « Android TV Remote Service » depuis le Play Store de la TV ou utilisez ADB."
+
+msgid "Could not start pairing with the TV"
+msgstr "Impossible de démarrer l'association avec la TV"
+
+#, python-brace-format
+msgid "Enter the 6-character code shown on {device}."
+msgstr "Saisissez le code à 6 caractères affiché sur {device}."
+
+msgid "Enter the 6-character code shown on the TV."
+msgstr "Saisissez le code à 6 caractères affiché sur la TV."
+
+msgid "Pair with TV"
+msgstr "Associer à la TV"
+
+msgid "Pair"
+msgstr "Associer"
+
+msgid "Pairing failed"
+msgstr "Échec de l'association"
+
+msgid "Wrong code. The TV is showing a new one."
+msgstr "Code incorrect. La TV en affiche un nouveau."
+
+msgid "The connected device"
+msgstr "L'appareil connecté"
+
+msgid "General"
+msgstr "Général"
+
+msgid "Connection"
+msgstr "Connexion"
+
+msgid "Reconnect Automatically"
+msgstr "Reconnexion automatique"
+
+msgid "Try a few times when the connection to the device drops"
+msgstr "Réessayer plusieurs fois si la connexion à l'appareil est perdue"
+
+msgid "Input Button"
+msgstr "Bouton Source"
+
+msgid "For streaming boxes without TV inputs: send the Input button to your TV instead."
+msgstr "Pour les boîtiers de streaming sans entrées TV : envoie le bouton Source à votre TV."
+
+msgid "Controls"
+msgstr "Contrôle"
+
+msgid "Use the connected device"
+msgstr "Utiliser l'appareil connecté"
+
+msgid "Connect to a device to enable controls"
+msgstr "Connectez-vous à un appareil"
+
+msgid "Up"
+msgstr "Haut"
+
+msgid "Left"
+msgstr "Gauche"
+
+msgid "Enter"
+msgstr "OK"
+
+msgid "Right"
+msgstr "Droite"
+
+msgid "Down"
+msgstr "Bas"
+
+msgid "Back"
+msgstr "Retour"
+
+msgid "Home"
+msgstr "Accueil"
+
+msgid "Apps"
+msgstr "Applications"
+
+msgid "Assistant"
+msgstr "Assistant"
+
+msgid "Menu"
+msgstr "Menu"
+
+msgid "Subtitles"
+msgstr "Sous-titres"
+
+msgid "Input"
+msgstr "Source"
+
+msgid "Focus keyboard for text input"
+msgstr "Activez le clavier pour saisir du texte"
+
+msgid "OK/Select"
+msgstr "OK/Sélectionner"
+
+msgid "Prev"
+msgstr "Précédent"
+
+msgid "Play/Pause"
+msgstr "Lecture/Pause"
+
+msgid "Next"
+msgstr "Suivant"
+
+#, python-brace-format
+msgid "Press {keys} to focus keyboard"
+msgstr "Appuyez sur {keys} pour activer le clavier"
+
+msgid "Find (YouTube)"
+msgstr "Rechercher (YouTube)"
+
+msgid "Notifications"
+msgstr "Notifications"
+
+msgid "Mute"
+msgstr "Muet"
+
+msgid "Volume"
+msgstr "Volume"
+
+#, python-brace-format
+msgid "Up: {keys}"
+msgstr "Augmenter : {keys}"
+
+#, python-brace-format
+msgid "Down: {keys}"
+msgstr "Baisser : {keys}"
+
+#, python-brace-format
+msgid "Connected to {ip} (Android {version})"
+msgstr "Connecté à {ip} (Android {version})"
+
+#, python-brace-format
+msgid "Connected to {ip}"
+msgstr "Connecté à {ip}"
+
+#, python-brace-format
+msgid "{connected} via ADB"
+msgstr "{connected} via ADB"
+
+#, python-brace-format
+msgid "{connected} via PIN pairing"
+msgstr "{connected} via l'association par PIN"
+
+msgid "Type or Ctrl+V to paste (Esc to exit)"
+msgstr "Saisissez ou collez avec Ctrl+V (Échap pour quitter)"
+
+msgid "Choose Input Device…"
+msgstr "Choisir l'appareil pour la source…"
+
+msgid "Input (this device has no TV inputs)"
+msgstr "Source (cet appareil n'a pas d'entrées TV)"
+
+msgid "Right-click to choose the device"
+msgstr "Clic droit pour choisir l'appareil"
+
+msgid "TV Screenshot"
+msgstr "Capture d'écran de la TV"
+
+msgid "Take again"
+msgstr "Reprendre"
+
+msgid "Couldn't Take a Screenshot"
+msgstr "Impossible de capturer l'écran"
+
+msgid "Playing video usually appears black; menus and apps are captured."
+msgstr "Les vidéos en cours de lecture sont généralement noires ; les menus et applications sont capturés."
+
+msgid "Copy"
+msgstr "Copier"
+
+msgid "Save…"
+msgstr "Enregistrer…"
+
+msgid "Copied to the clipboard"
+msgstr "Copié dans le presse-papiers"
+
+msgid "Save Screenshot"
+msgstr "Enregistrer la capture d'écran"
+
+msgid "Screenshot saved"
+msgstr "Capture d'écran enregistrée"
+
+msgid "Could not save the screenshot"
+msgstr "Impossible d'enregistrer la capture d'écran"
+
+msgid "Volume Up"
+msgstr "Augmenter le volume"
+
+msgid "Volume Down"
+msgstr "Baisser le volume"
+
+msgid "Previous"
+msgstr "Précédent"
+
+msgid "Google Assistant"
+msgstr "Assistant Google"
+
+msgid "Captions/Subtitles"
+msgstr "Sous-titres"
+
+msgid "Focus Keyboard"
+msgstr "Activer le clavier"
+
+msgid "Open Link"
+msgstr "Ouvrir un lien"
+
+msgid "Rewind"
+msgstr "Retour rapide"
+
+msgid "Fast Forward"
+msgstr "Avance rapide"
+
+msgid "Stop"
+msgstr "Arrêt"
+
+msgid "Channel Up"
+msgstr "Chaîne suivante"
+
+msgid "Channel Down"
+msgstr "Chaîne précédente"
+
+msgid "TV Guide"
+msgstr "Guide TV"
+
+msgid "Info"
+msgstr "Infos"
+
+msgid "Settings"
+msgstr "Paramètres"
+
+msgid "Red"
+msgstr "Rouge"
+
+msgid "Green"
+msgstr "Vert"
+
+msgid "Yellow"
+msgstr "Jaune"
+
+msgid "Blue"
+msgstr "Bleu"
+
+msgid "Navigation"
+msgstr "Navigation"
+
+msgid "System"
+msgstr "Système"
+
+msgid "Media"
+msgstr "Multimédia"
+
+msgid "TV Controls"
+msgstr "Commandes TV"
+
+msgid "Other"
+msgstr "Autres"
+
+msgid "More Menu"
+msgstr "Menu « Plus »"
+
+msgid "More Keys"
+msgstr "Autres touches"
+
+msgid "Reset to default"
+msgstr "Rétablir la valeur par défaut"
+
+msgid "Not set"
+msgstr "Non défini"
+
+#, python-brace-format
+msgid "Press a key for “{action}”"
+msgstr "Appuyez sur une touche pour « {action} »"
+
+msgid "Press Escape to cancel."
+msgstr "Appuyez sur Échap pour annuler."
+
+msgid "This key can't be used. Press another one, without Ctrl, Alt or Super."
+msgstr "Cette touche ne peut pas être utilisée. Appuyez sur une autre, sans Ctrl, Alt ni Super."
+
+msgid "Each of these keys triggers this action."
+msgstr "Chacune de ces touches déclenche cette action."
+
+msgid "Add Key…"
+msgstr "Ajouter une touche…"
+
+msgid "Numeric keypad"
+msgstr "Pavé numérique"
+
+msgid "Remove"
+msgstr "Supprimer"
+
+#, python-brace-format
+msgid "Reassign “{key}”?"
+msgstr "Réattribuer « {key} » ?"
+
+#, python-brace-format
+msgid "This key is already used for “{action}”."
+msgstr "Cette touche est déjà utilisée pour « {action} »."
+
+msgid "Reassign"
+msgstr "Réattribuer"
+
+msgid "Shortcuts"
+msgstr "Raccourcis"
+
+msgid "Select an action to change its keys."
+msgstr "Sélectionnez une action pour modifier ses touches."
+
+msgid "Reset All Shortcuts…"
+msgstr "Réinitialiser tous les raccourcis…"
+
+msgid "Reset All Shortcuts?"
+msgstr "Réinitialiser tous les raccourcis ?"
+
+msgid "The keys you changed will go back to their defaults."
+msgstr "Les touches modifiées reprendront leurs valeurs par défaut."
+
+msgid "Reset"
+msgstr "Réinitialiser"
+
+msgid ""
+"Drag to move the pointer\n"
+"Click to select · Right-click to go back\n"
+"Scroll to scroll"
+msgstr ""
+"Glissez pour déplacer le pointeur\n"
+"Cliquez pour sélectionner · Clic droit pour revenir\n"
+"Molette pour faire défiler"

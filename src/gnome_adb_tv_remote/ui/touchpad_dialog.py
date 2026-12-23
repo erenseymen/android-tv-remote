@@ -15,6 +15,7 @@ gi.require_version("Gdk", "4.0")
 
 from gi.repository import Adw, Gdk, GLib, Gtk  # noqa: E402
 
+from ..core.i18n import _  # noqa: E402
 from ..core.scrcpy_controller import ScrcpyServerController  # noqa: E402
 
 _POINTER_SPEED = 2.0  # TV pixels per pixel dragged here
@@ -44,7 +45,7 @@ class Touchpad(Adw.Bin):
         self._dragged = False
 
         pad = Gtk.Label(
-            label="Drag to move the pointer\nClick to select · Right-click to go back\nScroll to scroll",
+            label=_("Drag to move the pointer\nClick to select · Right-click to go back\nScroll to scroll"),
             justify=Gtk.Justification.CENTER,
             hexpand=True,
             vexpand=True,
@@ -139,7 +140,7 @@ class TouchpadDialog(Adw.Window):
     def __init__(self, parent: Gtk.Window, scrcpy: ScrcpyServerController) -> None:
         super().__init__(
             transient_for=parent,
-            title="Touchpad",
+            title=_("Touchpad"),
             default_width=420,
             default_height=340,
         )

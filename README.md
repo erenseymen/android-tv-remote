@@ -35,6 +35,7 @@ A GTK-based remote control for Android TV devices. Pair with a PIN like Google's
 - **TV Input Routing**: Dedicated dialog for switching HDMI sources, with smart support for multi-device setups (e.g., controlling TV inputs while connected to a streaming box).
 - **Desktop Integration**: Full MPRIS support for controlling playback from your desktop's media widgets, lock screen, and notifications.
 - **Customizable Shortcuts**: All keyboard shortcuts are fully configurable in Preferences.
+- **Languages**: English, Brazilian Portuguese, Chinese (Simplified), French, German, Italian, Polish, Russian, Spanish and Turkish. [Corrections and new languages](CONTRIBUTING.md#translations) are welcome.
 
 ## Keyboard Shortcuts
 
@@ -134,6 +135,7 @@ android-tv-remote/
 │   │   ├── wol.py                # Wake-on-LAN
 │   │   ├── mpris_service.py      # Linux Media Player (MPRIS) D-Bus integration
 │   │   ├── keystore.py           # Secure RSA key management for ADB Auth
+│   │   ├── i18n.py               # Translations of the user interface
 │   │   └── network_info.py       # Local network interface & subnet detection
 │   ├── ui/                    # Gtk4/Libadwaita Interface
 │   │   ├── main_window.py        # Application coordinator & event handling
@@ -152,6 +154,7 @@ android-tv-remote/
 │   └── __main__.py            # CLI entry point
 ├── data/                      # GSettings schemas, .desktop, Icons
 ├── flatpak/                   # Flatpak manifests & build configuration
+├── po/                        # Translations
 ├── pyproject.toml             # Dependency & build metadata
 └── screenshots/               # UI presentation assets
 ```

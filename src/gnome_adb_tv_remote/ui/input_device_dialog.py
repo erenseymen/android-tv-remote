@@ -23,6 +23,7 @@ gi.require_version("Adw", "1")
 
 from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
+from ..core.i18n import _  # noqa: E402
 from ..core.adb_client import AdbAuthRequiredError, AdbConnectError, AdbTcpClient  # noqa: E402
 from ..core.atv_remote import (  # noqa: E402
     REMOTE_PORT,
@@ -63,7 +64,7 @@ class _Device:
     def name(self) -> str:
         if self.manufacturer and self.model:
             return f"{self.manufacturer} {self.model}"
-        return self.model or self.saved_name or "Android TV device"
+        return self.model or self.saved_name or _("Android TV device")
 
 
 class InputDeviceDialog(Adw.Dialog):
@@ -78,7 +79,7 @@ class InputDeviceDialog(Adw.Dialog):
         on_device_selected: DeviceSelectedCallback | None = None,
         on_use_connected: Callable[[], None] | None = None,
     ) -> None:
-        super().__init__(title="Input Device")
+        super().__init__(title=_("Input Device"))
 
         self._settings = settings
         self._connected_ip = connected_ip
@@ -113,10 +114,10 @@ class InputDeviceDialog(Adw.Dialog):
         content.set_margin_end(16)
 
         if self._connected_has_inputs is False:
-            text = ("This device has no TV inputs. Choose your TV, and the Input "
-                    "button will switch the TV's inputs from here.")
+            text = _("This device has no TV inputs. Choose your TV, and the Input "
+                     "button will switch the TV's inputs from here.")
         else:
-            text = "Choose the TV that the Input button controls."
+            text = _("Choose the TV that the Input button controls.")
         header_label = Gtk.Label(label=text, wrap=True, xalign=0)
         content.append(header_label)
 
@@ -137,14 +138,14 @@ class InputDeviceDialog(Adw.Dialog):
         content.append(status_box)
 
         if self._target_ip and self._on_use_connected:
-            use_connected = Gtk.Button(label="Use Connected Device", halign=Gtk.Align.CENTER)
+            use_connected = Gtk.Button(label=_("Use Connected Device"), halign=Gtk.Align.CENTER)
             use_connected.add_css_class("pill")
-            use_connected.set_tooltip_text("Send the Input button to the connected device again")
+            use_connected.set_tooltip_text(_("Send the Input button to the connected device again"))
             use_connected.connect("clicked", self._on_use_connected_clicked)
             content.append(use_connected)
 
         header = Adw.HeaderBar()
-        self._refresh_btn = Gtk.Button(icon_name="view-refresh-symbolic", tooltip_text="Search again")
+        self._refresh_btn = Gtk.Button(icon_name="view-refresh-symbolic", tooltip_text=_("Search again"))
         self._refresh_btn.connect("clicked", lambda *_: self._start_scan())
         header.pack_start(self._refresh_btn)
 
@@ -179,7 +180,7 @@ class InputDeviceDialog(Adw.Dialog):
             return
         row = Adw.ActionRow()
         self._row_ips[row] = dev.ip
-        button = Gtk.Button(label="Select", valign=Gtk.Align.CENTER)
+        button = Gtk.Button(label=_("Select"), valign=Gtk.Align.CENTER)
         button.connect("clicked", lambda *_: self._select(dev.ip))
         row.add_suffix(button)
         row.set_activatable_widget(button)
@@ -195,11 +196,11 @@ class InputDeviceDialog(Adw.Dialog):
             support = self._support(dev)
             parts = []
             if dev.ip == self._target_ip:
-                parts.append("Current")
+                parts.append(_("Current"))
             if support is True:
-                parts.append("Has TV inputs")
+                parts.append(_("Has TV inputs"))
             elif support is False:
-                parts.append("No TV inputs")
+                parts.append(_("No TV inputs"))
             parts.append(dev.ip)
             status = " · ".join(parts)
         dev.row.set_subtitle(GLib.markup_escape_text(status))
@@ -254,12 +255,12 @@ class InputDeviceDialog(Adw.Dialog):
             return
         nets = [n.network for n in get_ipv4_interface_networks(limit_to_slash24_if_broader=True)]
         if not nets:
-            self._set_status("No local network found.")
+            self._set_status(_("No local network found."))
             return
         cancel = threading.Event()
         self._scan_cancel = cancel
         self._refresh_btn.set_sensitive(False)
-        self._set_status("Searching for devices…", busy=True)
+        self._set_status(_("Searching for devices…"), busy=True)
         scanner = SubnetScanner(ports=(ADB_PORT, REMOTE_PORT), timeout_s=0.35, concurrency=256)
         seen: set[str] = set()
 
@@ -293,7 +294,7 @@ class InputDeviceDialog(Adw.Dialog):
         if self._devices:
             self._set_status(None)
         else:
-            self._set_status("No other devices found.\nMake sure the TV is on and on the same network.")
+            self._set_status(_("No other devices found.\nMake sure the TV is on and on the same network."))
         return False
 
     def _identify(self, ip: str) -> None:
@@ -341,7 +342,7 @@ class InputDeviceDialog(Adw.Dialog):
         self._busy_ip = ip
         logger.info(f"Input device picker: selecting {ip}")
         self._update_all_rows()
-        self._update_row(dev, "Connecting…")
+        self._update_row(dev, _("Connecting…"))
         threading.Thread(target=self._select_worker, args=(ip,), name="input-device-select", daemon=True).start()
 
     def _select_worker(self, ip: str) -> None:
@@ -355,15 +356,15 @@ class InputDeviceDialog(Adw.Dialog):
             if self._closed.is_set():
                 return
             if self._adb_prompted:
-                GLib.idle_add(self._on_select_failed, ip, "The connection wasn't allowed on the TV.")
+                GLib.idle_add(self._on_select_failed, ip, _("The connection wasn't allowed on the TV."))
                 return
         if remote_open:
             self._try_remote(ip)
             return
         if not adb_open:
-            GLib.idle_add(self._on_select_failed, ip, "The device isn't reachable. Is it turned on?")
+            GLib.idle_add(self._on_select_failed, ip, _("The device isn't reachable. Is it turned on?"))
         else:
-            GLib.idle_add(self._on_select_failed, ip, "The connection wasn't allowed on the TV.")
+            GLib.idle_add(self._on_select_failed, ip, _("The connection wasn't allowed on the TV."))
 
     def _try_adb(self, ip: str) -> tuple[str, str] | None:
         """Worker: connect over ADB, waiting for the user to allow it on the TV."""
@@ -386,7 +387,7 @@ class InputDeviceDialog(Adw.Dialog):
                     return None
                 if not asked:
                     asked = self._adb_prompted = True
-                    GLib.idle_add(self._set_row_status, ip, "Allow the connection on the TV…")
+                    GLib.idle_add(self._set_row_status, ip, _("Allow the connection on the TV…"))
                 if time.monotonic() > deadline:
                     return None
                 time.sleep(1.5)
@@ -416,7 +417,7 @@ class InputDeviceDialog(Adw.Dialog):
             return
         except AtvRemoteError as e:
             logger.info(f"Remote connection to {ip} failed: {e}")
-            GLib.idle_add(self._on_select_failed, ip, "Could not connect to the TV.")
+            GLib.idle_add(self._on_select_failed, ip, _("Could not connect to the TV."))
             return
         info = client.device_info
         client.disconnect()
@@ -433,7 +434,7 @@ class InputDeviceDialog(Adw.Dialog):
         def on_finished(success: bool, message: str | None) -> None:
             self._pairing_flow = None
             if success:
-                self._set_row_status(ip, "Connecting…")
+                self._set_row_status(ip, _("Connecting…"))
                 threading.Thread(target=self._try_remote, args=(ip,), daemon=True).start()
             else:
                 self._on_select_failed(ip, message)

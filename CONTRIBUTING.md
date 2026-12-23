@@ -31,6 +31,18 @@ flatpak run io.github.erenseymen.android-tv-remote
 - All modules should have docstrings explaining their purpose
 - Use `from __future__ import annotations` for modern type hint syntax
 
+## Translations
+
+The app follows the language of your desktop. The translations are in `po/`, one `.po` file per language. They were written without a review by native speakers, so corrections are very welcome and need no issue first.
+
+- **Fix a translation**: edit `po/<language>.po` with a text editor or [Poedit](https://poedit.net/).
+- **Add a language**: add its code to `po/LINGUAS` and run `po/update.sh`; it creates `po/<language>.po`.
+- **After changing texts in the code**: wrap them in `_()`, list new files in `po/POTFILES`, and run `po/update.sh`.
+
+`po/update.sh` needs `gettext` and also checks the files. Keep placeholders such as `{ip}` unchanged, and keep button labels short: the window can be only 350 pixels wide.
+
+To try a language, run `flatpak run --branch=master --env=LANGUAGE=de io.github.erenseymen.android-tv-remote`. Flatpak installs only the languages of your system; add others with `flatpak config --set extra-languages de` and `flatpak update`.
+
 ## Pull Request Process
 
 1. **Open an issue first** to discuss the proposed change
@@ -47,13 +59,14 @@ When reporting issues, please include:
 - Flatpak version
 - Steps to reproduce the issue
 - Expected vs actual behavior
-- Any relevant error messages (check `flatpak run --command=sh io.github.erenseymen.android-tv-remote` for logs)
+- Any relevant error messages (run `flatpak run io.github.erenseymen.android-tv-remote --debug` for logs)
 
 ## Code Organization
 
 - **`src/gnome_adb_tv_remote/core/`** - Core logic (ADB, networking, scrcpy)
 - **`src/gnome_adb_tv_remote/ui/`** - GTK4/Libadwaita UI components
 - **`data/`** - Desktop files, icons, and GSettings schema
+- **`po/`** - Translations
 - **`flatpak/`** - Flatpak build manifest
 
 ## License

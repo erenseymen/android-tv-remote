@@ -18,6 +18,7 @@ gi.require_version("Adw", "1")
 
 from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
+from ..core.i18n import _  # noqa: E402
 from ..core.atv_remote import (  # noqa: E402
     AtvInvalidPinError,
     AtvPairingSession,
@@ -72,7 +73,7 @@ class PinPairingFlow:
             self._session.close()
         session = AtvPairingSession(self._host, client_name=remote_client_name())
         self._session = session
-        self._on_status("Pairing…")
+        self._on_status(_("Pairing…"))
 
         def worker() -> None:
             try:
@@ -81,13 +82,13 @@ class PinPairingFlow:
                 logger.warning(f"Pairing with {self._host} not supported: {e}")
                 GLib.idle_add(
                     self._finish, session, False,
-                    "This TV doesn't support PIN pairing. Update \"Android TV Remote Service\" "
-                    "from the Play Store on the TV, or use ADB.",
+                    _("This TV doesn't support PIN pairing. Update \"Android TV Remote Service\" "
+                      "from the Play Store on the TV, or use ADB."),
                 )
                 return
             except AtvRemoteError as e:
                 logger.warning(f"Pairing with {self._host} failed to start: {e}")
-                GLib.idle_add(self._finish, session, False, "Could not start pairing with the TV")
+                GLib.idle_add(self._finish, session, False, _("Could not start pairing with the TV"))
                 return
             GLib.idle_add(self._show_dialog, session, retry_message)
 
@@ -101,11 +102,13 @@ class PinPairingFlow:
         if session is not self._session or self._done:
             return False
 
-        target = f" on {self._device_name}" if self._device_name else ""
-        body = f"Enter the 6-character code shown{target}."
+        if self._device_name:
+            body = _("Enter the 6-character code shown on {device}.").format(device=self._device_name)
+        else:
+            body = _("Enter the 6-character code shown on the TV.")
         if retry_message:
             body = f"{retry_message}\n{body}"
-        dialog = Adw.AlertDialog(heading="Pair with TV", body=body)
+        dialog = Adw.AlertDialog(heading=_("Pair with TV"), body=body)
         entry = Gtk.Entry(
             max_length=6,
             width_chars=8,
@@ -137,8 +140,8 @@ class PinPairingFlow:
         entry.connect("changed", on_changed)
         dialog.set_extra_child(entry)
 
-        dialog.add_response("cancel", "Cancel")
-        dialog.add_response("pair", "Pair")
+        dialog.add_response("cancel", _("Cancel"))
+        dialog.add_response("pair", _("Pair"))
         dialog.set_response_appearance("pair", Adw.ResponseAppearance.SUGGESTED)
         dialog.set_response_enabled("pair", False)
         dialog.set_default_response("pair")
@@ -149,7 +152,7 @@ class PinPairingFlow:
                 self._finish(session, False, None)
                 return
             pin = normalized_pin()
-            self._on_status("Pairing…")
+            self._on_status(_("Pairing…"))
 
             def worker() -> None:
                 try:
@@ -159,7 +162,7 @@ class PinPairingFlow:
                     return
                 except AtvRemoteError as e:
                     logger.warning(f"Pairing failed: {e}")
-                    GLib.idle_add(self._finish, session, False, "Pairing failed")
+                    GLib.idle_add(self._finish, session, False, _("Pairing failed"))
                     return
                 GLib.idle_add(self._finish, session, True, None)
 
@@ -173,7 +176,7 @@ class PinPairingFlow:
     def _on_wrong_pin(self, session: AtvPairingSession) -> bool:
         if session is self._session and not self._done:
             session.close()
-            self.start(retry_message="Wrong code. The TV is showing a new one.")
+            self.start(retry_message=_("Wrong code. The TV is showing a new one."))
         return False
 
     def _finish(self, session: AtvPairingSession, success: bool, message: str | None) -> bool:

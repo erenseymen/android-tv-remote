@@ -22,6 +22,7 @@ gi.require_version("Gdk", "4.0")
 
 from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk  # noqa: E402
 
+from ..core.i18n import _  # noqa: E402
 from ..core.adb_client import AdbAuthRequiredError, AdbConnectError, AdbTcpClient, DeviceInfo  # noqa: E402
 from ..core.scanner import SubnetScanner, HostFound  # noqa: E402
 from ..core.network_info import get_ipv4_interface_networks  # noqa: E402
@@ -95,7 +96,7 @@ class MainWindow(Adw.ApplicationWindow):
         self._waking = False  # reconnecting because the user asked to wake the TV
         self._apps: dict[str, list[TvApp]] = {}  # apps of each TV, by its IP address
         # Text of the connection status line; None when nothing is in progress
-        self._status: str | None = "Starting…"
+        self._status: str | None = _("Starting…")
         # When a held key was last sent again (see _on_remote_keyevent)
         self._last_repeat_time = 0.0
         # Polled playback states are ignored until then (see _send_media_key)
@@ -241,9 +242,9 @@ class MainWindow(Adw.ApplicationWindow):
             from .preferences_dialog import get_action_tooltip
             power_tooltip = get_action_tooltip("power", self._settings)
             if power_tooltip:
-                self._power_button.set_tooltip_text(f"Power ({power_tooltip})")
+                self._power_button.set_tooltip_text(_("Power: {keys}").format(keys=power_tooltip))
             else:
-                self._power_button.set_tooltip_text("Power")
+                self._power_button.set_tooltip_text(_("Power"))
 
     def _build_ui(self) -> None:
         self._toast_overlay = Adw.ToastOverlay()
@@ -259,14 +260,14 @@ class MainWindow(Adw.ApplicationWindow):
         # Devices button in top bar, with a menu to switch between known TVs
         self._devices_menu = Gio.Menu()
         devices_btn = Adw.SplitButton(icon_name="video-display-symbolic", menu_model=self._devices_menu)
-        devices_btn.set_tooltip_text("Manage devices")
-        devices_btn.set_dropdown_tooltip("Switch TV")
+        devices_btn.set_tooltip_text(_("Manage devices"))
+        devices_btn.set_dropdown_tooltip(_("Switch TV"))
         devices_btn.connect("clicked", self._on_devices_clicked)
         header.pack_start(devices_btn)
 
         # Info button in top bar
         info_btn = Gtk.Button(icon_name="help-about-symbolic")
-        info_btn.set_tooltip_text("Instructions")
+        info_btn.set_tooltip_text(_("Instructions"))
         info_btn.connect("clicked", self._on_info_clicked)
         header.pack_start(info_btn)
 
@@ -304,28 +305,28 @@ class MainWindow(Adw.ApplicationWindow):
 
         # Preferences button
         prefs_btn = Gtk.Button(icon_name="preferences-system-symbolic")
-        prefs_btn.set_tooltip_text("Preferences")
+        prefs_btn.set_tooltip_text(_("Preferences"))
         prefs_btn.connect("clicked", self._on_preferences_clicked)
         header.pack_end(prefs_btn)
 
         tools_menu = Gio.Menu()
-        tools_menu.append("Open App…", "win.open-app")
-        tools_menu.append("Open Link…", "win.open-link")
-        tools_menu.append("Touchpad", "win.touchpad")
-        tools_menu.append("Take Screenshot", "win.screenshot")
-        tools_menu.append("Full Screen", "win.fullscreen")
-        tools_menu.append("Wake TV", "win.wake")
+        tools_menu.append(_("Open App…"), "win.open-app")
+        tools_menu.append(_("Open Link…"), "win.open-link")
+        tools_menu.append(_("Touchpad"), "win.touchpad")
+        tools_menu.append(_("Take Screenshot"), "win.screenshot")
+        tools_menu.append(_("Full Screen"), "win.fullscreen")
+        tools_menu.append(_("Wake TV"), "win.wake")
         tools_btn = Gtk.MenuButton(icon_name="view-more-symbolic", menu_model=tools_menu)
-        tools_btn.set_tooltip_text("More")
+        tools_btn.set_tooltip_text(_("More"))
         header.pack_end(tools_btn)
 
         leave_fullscreen_btn = Gtk.Button(icon_name="view-restore-symbolic", action_name="win.fullscreen")
-        leave_fullscreen_btn.set_tooltip_text("Leave full screen (F11)")
+        leave_fullscreen_btn.set_tooltip_text(_("Leave full screen (F11)"))
         self.bind_property("fullscreened", leave_fullscreen_btn, "visible", GObject.BindingFlags.SYNC_CREATE)
         header.pack_end(leave_fullscreen_btn)
 
         # Offers to reconnect while disconnected
-        self._reconnect_banner = Adw.Banner(title="Not connected", button_label="Reconnect")
+        self._reconnect_banner = Adw.Banner(title=_("Not connected"), button_label=_("Reconnect"))
         self._reconnect_banner.connect("button-clicked", self._on_reconnect_clicked)
         toolbar_view.add_top_bar(self._reconnect_banner)
 
@@ -426,7 +427,7 @@ class MainWindow(Adw.ApplicationWindow):
 
         expected_model = self._known_model(model)
         self._connect_silent = True
-        self._set_status("Connecting…")
+        self._set_status(_("Connecting…"))
 
         def discover() -> None:
             GLib.idle_add(self._start_last_device_discovery, ip, expected_model, protocol)
@@ -482,9 +483,9 @@ class MainWindow(Adw.ApplicationWindow):
             if self._on_reconnect_failed(old_ip):
                 return False
             self._set_status(None)
-            self._toast(f"Could not connect to {old_ip}")
+            self._toast(_("Could not connect to {ip}").format(ip=old_ip))
             return False
-        self._set_status("Searching for device…")
+        self._set_status(_("Searching for device…"))
 
         def worker() -> None:
             ip = self._find_device_ip(model, protocol)
@@ -502,7 +503,7 @@ class MainWindow(Adw.ApplicationWindow):
         self._set_status(None)
         if not ip:
             logger.info(f"'{model}' was not found on the network")
-            self._toast(f"{model} was not found on the network")
+            self._toast(_("{model} was not found on the network").format(model=model))
             return False
         self._update_stored_ip(model, old_ip, ip)
         self._connect_ip(ip, silent=True, protocol=protocol)
@@ -627,7 +628,7 @@ class MainWindow(Adw.ApplicationWindow):
         if ip == self._connected_ip:
             return
         if self._connect_thread:
-            self._toast("Already connecting…")
+            self._toast(_("Already connecting…"))
             return
         device = next((d for d in self._load_stored_devices() if d.get("ip") == ip), {})
         self._cancel_reconnect()
@@ -636,13 +637,13 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _on_touchpad(self, *_args) -> None:
         if self._remote_client:
-            self._toast("The touchpad needs an ADB connection.")
+            self._toast(_("The touchpad needs an ADB connection."))
             return
         if not self._scrcpy or not self._scrcpy.connected:
-            self._toast("Device is not connected.")
+            self._toast(_("Device is not connected."))
             return
         if not self._scrcpy.has_mouse:
-            self._toast("This TV doesn't allow a virtual mouse.")
+            self._toast(_("This TV doesn't allow a virtual mouse."))
             return
         if not self._touchpad_dialog:
             dialog = TouchpadDialog(self, self._scrcpy)
@@ -678,14 +679,14 @@ class MainWindow(Adw.ApplicationWindow):
     def _on_open_app(self, *_args) -> None:
         adb, ip = self._adb, self._connected_ip
         if not adb:
-            self._toast("Opening apps needs an ADB connection.")
+            self._toast(_("Opening apps needs an ADB connection."))
             return
         AppsDialog(
             adb,
             self._apps.get(ip),
             on_loaded=lambda apps: self._apps.update({ip: apps}),
             on_chosen=lambda app: self._run_on_tv(
-                lambda: adb.launch_app(app.component), f"Could not open {app.name}"
+                lambda: adb.launch_app(app.component), _("Could not open {app}").format(app=app.name)
             ),
         ).present(self)
 
@@ -693,9 +694,9 @@ class MainWindow(Adw.ApplicationWindow):
         def on_open(url: str) -> None:
             connection = self._remote_client or self._adb
             if connection:
-                self._run_on_tv(lambda: connection.open_link(url), "The TV couldn't open the link")
+                self._run_on_tv(lambda: connection.open_link(url), _("The TV couldn't open the link"))
             else:
-                self._toast("Device is not connected.")
+                self._toast(_("Device is not connected."))
 
         LinkDialog(on_open).present(self)
 
@@ -720,21 +721,21 @@ class MainWindow(Adw.ApplicationWindow):
         if not mac:
             return
         if self._connect_thread:
-            self._toast("Already connecting…")
+            self._toast(_("Already connecting…"))
             return
         try:
             wol.wake(mac, ip)
         except (OSError, ValueError) as e:
             logger.warning(f"Could not send the wake-up packet: {e}")
-            self._toast("Could not reach the network")
+            self._toast(_("Could not reach the network"))
             return
         self._reconnect(ip, self._settings.get_string("last-connection-protocol"))
         self._waking = True
-        self._set_status("Waking TV…")
+        self._set_status(_("Waking TV…"))
 
     def _on_screenshot(self, *_args) -> None:
         if not self._adb:
-            self._toast("Screenshots need an ADB connection.")
+            self._toast(_("Screenshots need an ADB connection."))
             return
         ScreenshotDialog(self._adb).present(self)
 
@@ -814,7 +815,7 @@ class MainWindow(Adw.ApplicationWindow):
 
         if self._connect_thread:
             if not silent:
-                self._toast("Already connecting…")
+                self._toast(_("Already connecting…"))
             return
         if not silent:
             self._cancel_reconnect()  # the user picked a device
@@ -825,9 +826,9 @@ class MainWindow(Adw.ApplicationWindow):
             self._set_connected(False)
 
         if not silent:
-            self._toast(f"Connecting to {ip}…")
+            self._toast(_("Connecting to {ip}…").format(ip=ip))
         self._connect_silent = silent
-        self._set_status("Connecting…")
+        self._set_status(_("Connecting…"))
 
         def worker() -> None:
             client: AdbTcpClient | None = AdbTcpClient(ip, port=5555, timeout_s=8.0)
@@ -848,13 +849,13 @@ class MainWindow(Adw.ApplicationWindow):
                     # Get device info immediately after connection
                     device_info = client.get_device_info()
                 except AdbAuthRequiredError as e:
-                    GLib.idle_add(self._on_connect_failed_ui, str(e) or "Authorization required")
+                    GLib.idle_add(self._on_connect_failed_ui, str(e) or _("Authorization required"))
                     return
                 except AdbConnectError as e:
-                    GLib.idle_add(self._on_connect_failed_ui, str(e) or "Connection failed")
+                    GLib.idle_add(self._on_connect_failed_ui, str(e) or _("Connection failed"))
                     return
                 except Exception as e:  # pragma: no cover
-                    GLib.idle_add(self._on_connect_failed_ui, str(e) or "Connection failed")
+                    GLib.idle_add(self._on_connect_failed_ui, str(e) or _("Connection failed"))
                     return
 
                 GLib.idle_add(self._on_connect_success_ui, ip, client, device_info)
@@ -873,7 +874,7 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _connect_remote_worker(self, ip: str) -> None:
         """Connect over the Android TV Remote protocol. Runs in the connect thread."""
-        GLib.idle_add(self._set_status, "Connecting…")
+        GLib.idle_add(self._set_status, _("Connecting…"))
         client = AtvRemoteClient(ip, client_name=remote_client_name())
         try:
             client.connect()
@@ -885,11 +886,11 @@ class MainWindow(Adw.ApplicationWindow):
             if self._reconnect_ip == ip:
                 GLib.idle_add(lambda: (self._on_reconnect_failed(ip), False)[1])
             else:
-                GLib.idle_add(self._on_connect_failed_ui, f"Could not connect to {ip}")
+                GLib.idle_add(self._on_connect_failed_ui, _("Could not connect to {ip}").format(ip=ip))
             return
         except Exception as e:  # pragma: no cover
             logger.error(f"Remote protocol connection error: {e}")
-            GLib.idle_add(self._on_connect_failed_ui, f"Could not connect to {ip}")
+            GLib.idle_add(self._on_connect_failed_ui, _("Could not connect to {ip}").format(ip=ip))
             return
         GLib.idle_add(self._on_remote_connect_success_ui, ip, client)
 
@@ -906,7 +907,7 @@ class MainWindow(Adw.ApplicationWindow):
         self._settings.set_string("last-connection-protocol", "remote")
         self._remember_device(ip, device_info, "remote")
         if not self._connect_silent:
-            self._toast(f"Successfully connected to {ip}!")
+            self._toast(_("Successfully connected to {ip}!").format(ip=ip))
         self._connect_silent = False
 
         # The remote client offers the same input API as scrcpy.
@@ -931,7 +932,7 @@ class MainWindow(Adw.ApplicationWindow):
         if not ip:
             return False
         if not self._settings.get_boolean("auto-reconnect"):
-            self._toast(f"Lost connection to {ip}")
+            self._toast(_("Lost connection to {ip}").format(ip=ip))
             return False
         # The TV may be briefly off the network (e.g. a box going to standby
         # when the TV switches away from its HDMI input): retry a few times.
@@ -962,16 +963,16 @@ class MainWindow(Adw.ApplicationWindow):
         self._connect_thread = None
         if self._reconnect_attempts >= len(self._RECONNECT_DELAYS_S):
             logger.warning(f"Giving up reconnecting to {ip}")
-            text = f"Lost connection to {ip}"
+            text = _("Lost connection to {ip}").format(ip=ip)
             if self._waking:
-                text = "The TV didn't wake up. It may not support waking over the network."
+                text = _("The TV didn't wake up. It may not support waking over the network.")
             self._cancel_reconnect()
             self._set_status(None)
             self._toast(text)
             return True
         delay_s = self._RECONNECT_DELAYS_S[self._reconnect_attempts]
         self._reconnect_attempts += 1
-        self._set_status("Waking TV…" if self._waking else "Reconnecting…")
+        self._set_status(_("Waking TV…") if self._waking else _("Reconnecting…"))
         self._schedule_reconnect(delay_s)
         return True
 
@@ -1008,7 +1009,7 @@ class MainWindow(Adw.ApplicationWindow):
             if flow is self._pairing_flow:
                 self._pairing_flow = None
             if success:
-                self._toast("Paired with TV")
+                self._toast(_("Paired with TV"))
                 self._connect_ip(ip, silent=True, protocol="remote")
             elif message:
                 self._toast(message)
@@ -1031,7 +1032,7 @@ class MainWindow(Adw.ApplicationWindow):
         self._settings.set_string("last-connection-protocol", "adb")
         self._remember_device(ip, device_info, "adb")
         if not self._connect_silent:
-            self._toast(f"Successfully connected to {ip}!")
+            self._toast(_("Successfully connected to {ip}!").format(ip=ip))
         self._connect_silent = False
 
         # Start scrcpy in background for low-latency input
@@ -1163,8 +1164,8 @@ class MainWindow(Adw.ApplicationWindow):
         if self._input_hint_shown:
             return
         self._input_hint_shown = True
-        toast = Adw.Toast(title="Nothing happened? Choose a device with TV inputs.", timeout=6)
-        toast.set_button_label("Choose…")
+        toast = Adw.Toast(title=_("Nothing happened? Choose a device with TV inputs."), timeout=6)
+        toast.set_button_label(_("Choose…"))
         toast.connect("button-clicked", lambda *_: self._open_input_device_dialog())
         self._toast_overlay.add_toast(toast)
 
@@ -1173,7 +1174,7 @@ class MainWindow(Adw.ApplicationWindow):
         fallback = AdbShellInput(adb)
         fallback.set_disconnect_handler(lambda: GLib.idle_add(self._on_scrcpy_disconnected, fallback))
         self._on_scrcpy_connected(fallback)
-        self._toast("Fast input isn't available on this TV, so it will respond slowly")
+        self._toast(_("Fast input isn't available on this TV, so it will respond slowly"))
 
     def _on_scrcpy_disconnected(self, scrcpy: ScrcpyServerController | AdbShellInput) -> bool:
         """Called when scrcpy disconnects unexpectedly."""
@@ -1192,7 +1193,7 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _on_disconnect(self, *_args) -> None:
         if self._connect_thread:
-            self._toast("Still connecting…")
+            self._toast(_("Still connecting…"))
             return
         self._cancel_reconnect()
         # Cancel any pending volume refresh
@@ -1200,7 +1201,7 @@ class MainWindow(Adw.ApplicationWindow):
             GLib.source_remove(self._volume_refresh_timeout_id)
             self._volume_refresh_timeout_id = None
         self._set_connected(False)
-        self._toast("Disconnected from device.")
+        self._toast(_("Disconnected from device."))
 
     def _on_key_pressed(self, _controller: Gtk.EventControllerKey, keyval: int, _keycode: int, state: Gdk.ModifierType) -> bool:
         """Handle global keyboard shortcuts with long-press support.
@@ -1394,7 +1395,7 @@ class MainWindow(Adw.ApplicationWindow):
         
         scrcpy = self._scrcpy
         if not scrcpy or not scrcpy.connected:
-            self._toast("Device is not connected.")
+            self._toast(_("Device is not connected."))
             return
 
         if repeat:
@@ -1405,7 +1406,7 @@ class MainWindow(Adw.ApplicationWindow):
 
         # The TV's remote service ignores KEYCODE_ALL_APPS.
         if keycode == "KEYCODE_ALL_APPS" and scrcpy is self._remote_client:
-            self._toast("The Apps button needs an ADB connection.")
+            self._toast(_("The Apps button needs an ADB connection."))
             return
 
         try:
@@ -1438,7 +1439,7 @@ class MainWindow(Adw.ApplicationWindow):
                 self._schedule_volume_refresh()
         except Exception as e:
             logger.error(f"scrcpy keyevent failed: {e}")
-            self._toast("Failed to send command to TV.")
+            self._toast(_("Failed to send command to TV."))
 
     def _on_remote_long_press(self, keycode: str) -> None:
         """Send a long-press event to the device using scrcpy-server.
@@ -1450,7 +1451,7 @@ class MainWindow(Adw.ApplicationWindow):
         """
         scrcpy = self._scrcpy
         if not scrcpy or not scrcpy.connected:
-            self._toast("Device is not connected.")
+            self._toast(_("Device is not connected."))
             return
 
         def worker():
@@ -1460,7 +1461,7 @@ class MainWindow(Adw.ApplicationWindow):
                 logger.debug(f"Long-press sent: {keycode}")
             except Exception as e:
                 logger.error(f"scrcpy long-press failed: {e}")
-                GLib.idle_add(self._toast, "Failed to send long-press to TV.")
+                GLib.idle_add(self._toast, _("Failed to send long-press to TV."))
         
         # Run in background thread to avoid UI freeze
         threading.Thread(target=worker, name="long-press", daemon=True).start()
@@ -1503,14 +1504,14 @@ class MainWindow(Adw.ApplicationWindow):
         """
         scrcpy = self._scrcpy
         if not scrcpy or not scrcpy.connected:
-            self._toast("Device is not connected.")
+            self._toast(_("Device is not connected."))
             return
 
         try:
             scrcpy.send_text(text)
         except Exception as e:
             logger.error(f"scrcpy text input failed: {e}")
-            self._toast("Failed to send text input to TV.")
+            self._toast(_("Failed to send text input to TV."))
 
     def _on_notifications(self) -> None:
         """Expand the notification panel on the device.
@@ -1519,14 +1520,14 @@ class MainWindow(Adw.ApplicationWindow):
         """
         scrcpy = self._scrcpy
         if not scrcpy or not scrcpy.connected:
-            self._toast("Device is not connected.")
+            self._toast(_("Device is not connected."))
             return
 
         try:
             scrcpy.expand_notification_panel()
         except Exception as e:
             logger.error(f"Failed to expand notification panel: {e}")
-            self._toast("Failed to open notifications.")
+            self._toast(_("Failed to open notifications."))
 
     def _open_tv_remote_dialog(self, tv_ip: str) -> None:
         """Open the TV remote dialog for controlling the external TV device.
@@ -1577,7 +1578,7 @@ class MainWindow(Adw.ApplicationWindow):
         finally:
             self._ip_discovery_in_progress = False
         self._tv_device_info = None  # belonged to the previous TV
-        self._toast(f"Input button now controls {self._tv_display_name()}")
+        self._toast(_("Input button now controls {device}").format(device=self._tv_display_name()))
         if self._scrcpy and self._scrcpy.connected and ip != self._connected_ip:
             # Open the TV's input menu once connected
             self._pending_tv_remote_dialog_ip = ip
@@ -1610,14 +1611,14 @@ class MainWindow(Adw.ApplicationWindow):
         finally:
             self._ip_discovery_in_progress = False
         self._reconnect_tv()
-        self._toast("Input button now controls the connected device")
+        self._toast(_("Input button now controls the connected device"))
 
     def _tv_display_name(self) -> str:
         info = self._tv_device_info
         manufacturer = (info.manufacturer if info else "") or self._settings.get_string("tv-device-name")
         model = (info.model if info else "") or self._settings.get_string("tv-device-model")
         name = f"{manufacturer} {model}".strip()
-        return name or self._settings.get_string("tv-ip") or "the TV"
+        return name or self._settings.get_string("tv-ip") or _("the TV")
 
     def _update_input_target_ui(self) -> None:
         tv_ip = self._settings.get_string("tv-ip").strip()
@@ -1874,7 +1875,7 @@ class MainWindow(Adw.ApplicationWindow):
         self._tv_scrcpy_required = False
         self._pending_tv_remote_dialog_ip = None
         self._remote_panel.set_input_button_sensitive(True)
-        self._remote_panel.set_input_target(self._tv_display_name(), status="needs pairing")
+        self._remote_panel.set_input_target(self._tv_display_name(), status=_("needs pairing"))
         self._tv_needs_pairing = True
         return False
 
@@ -1899,7 +1900,7 @@ class MainWindow(Adw.ApplicationWindow):
             self._tv_scrcpy_required = False
             self._pending_tv_remote_dialog_ip = None
             self._remote_panel.set_input_button_sensitive(True)
-            self._remote_panel.set_input_target(self._tv_display_name(), status="not reachable")
+            self._remote_panel.set_input_target(self._tv_display_name(), status=_("not reachable"))
             return
         
         self._tv_discovery_attempted = True
@@ -1907,7 +1908,7 @@ class MainWindow(Adw.ApplicationWindow):
         
         # Keep Input button disabled during discovery
         self._remote_panel.set_input_button_sensitive(False)
-        self._remote_panel.set_input_target(self._tv_display_name(), status="searching…")
+        self._remote_panel.set_input_target(self._tv_display_name(), status=_("searching…"))
         
         old_ip = self._settings.get_string("tv-ip")
         model = self._saved_model("tv-device-model")
@@ -1943,14 +1944,14 @@ class MainWindow(Adw.ApplicationWindow):
             logger.info(f"TV device found at {new_tv_ip}, retrying connection...")
             # Retry TV scrcpy connection with new IP
             self._tv_scrcpy_required = True
-            self._remote_panel.set_input_target(self._tv_display_name(), status="connecting…")
+            self._remote_panel.set_input_target(self._tv_display_name(), status=_("connecting…"))
             self._start_tv_scrcpy_async(new_tv_ip)
         else:
             # Discovery failed - give up on TV connection
             self._tv_scrcpy_required = False
             self._pending_tv_remote_dialog_ip = None
             self._remote_panel.set_input_button_sensitive(True)
-            self._remote_panel.set_input_target(self._tv_display_name(), status="not found")
+            self._remote_panel.set_input_target(self._tv_display_name(), status=_("not found"))
             logger.info("TV device not found - Input button will use normal mode")
         
         return False
@@ -1986,7 +1987,7 @@ class MainWindow(Adw.ApplicationWindow):
             self._tv_discovery_attempted = False  # Reset discovery flag for fresh connection attempt
             self._tv_needs_pairing = False
             self._remote_panel.set_input_button_sensitive(False)
-            self._remote_panel.set_input_target(self._tv_display_name(), status="connecting…")
+            self._remote_panel.set_input_target(self._tv_display_name(), status=_("connecting…"))
             self._start_tv_scrcpy_async(tv_ip.strip())
             logger.info(f"Connecting to Input TV {tv_ip}")
         else:
@@ -2177,7 +2178,7 @@ class MainWindow(Adw.ApplicationWindow):
         self._set_connected(False)
         
         if not self._settings.get_boolean("auto-reconnect"):
-            self._toast(f"Lost connection to {current_ip}")
+            self._toast(_("Lost connection to {ip}").format(ip=current_ip))
             return
 
         self._reconnect(current_ip, "adb")

@@ -17,6 +17,7 @@ gi.require_version("Adw", "1")
 
 from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
+from ..core.i18n import _  # noqa: E402
 from ..core.adb_client import AdbTcpClient  # noqa: E402
 from ..core.tv_apps import TvApp, list_apps  # noqa: E402
 
@@ -46,7 +47,7 @@ class AppsDialog(Adw.Dialog):
             on_loaded: Called with the apps the TV has reported.
             on_chosen: Called with the app to open.
         """
-        super().__init__(title="Open App on TV", content_width=420, content_height=560)
+        super().__init__(title=_("Open App on TV"), content_width=420, content_height=560)
         self._adb = adb
         self._on_loaded = on_loaded
         self._on_chosen = on_chosen
@@ -62,12 +63,12 @@ class AppsDialog(Adw.Dialog):
 
         header = Adw.HeaderBar()
         toolbar_view.add_top_bar(header)
-        self._reload_btn = Gtk.Button(icon_name="view-refresh-symbolic", tooltip_text="Reload")
+        self._reload_btn = Gtk.Button(icon_name="view-refresh-symbolic", tooltip_text=_("Reload"))
         self._reload_btn.connect("clicked", lambda *_: self._load())
         header.pack_start(self._reload_btn)
 
         self._search = Gtk.SearchEntry(
-            placeholder_text="Search apps", margin_start=12, margin_end=12, margin_bottom=6
+            placeholder_text=_("Search apps"), margin_start=12, margin_end=12, margin_bottom=6
         )
         self._search.connect("search-changed", lambda *_: self._on_search_changed())
         self._search.connect("activate", self._on_search_activated)
@@ -90,10 +91,10 @@ class AppsDialog(Adw.Dialog):
             Gtk.ScrolledWindow(child=self._list, hscrollbar_policy=Gtk.PolicyType.NEVER), "list"
         )
         self._stack.add_named(
-            Adw.StatusPage(title="No Apps Found", icon_name="system-search-symbolic"), "empty"
+            Adw.StatusPage(title=_("No Apps Found"), icon_name="system-search-symbolic"), "empty"
         )
         self._stack.add_named(
-            Adw.StatusPage(title="Couldn't List the Apps", icon_name="video-display-symbolic"), "error"
+            Adw.StatusPage(title=_("Couldn't List the Apps"), icon_name="video-display-symbolic"), "error"
         )
         toolbar_view.set_content(self._stack)
         self.set_focus(self._search)

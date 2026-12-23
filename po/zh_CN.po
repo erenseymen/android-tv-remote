@@ -1,0 +1,844 @@
+# Chinese translations for TV Remote.
+# Copyright (C) 2026 Eren Seymen
+# This file is distributed under the same license as the TV Remote package.
+# Automatically generated, 2026.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: TV Remote\n"
+"Report-Msgid-Bugs-To: https://github.com/erenseymen/android-tv-remote/issues\n"
+"POT-Creation-Date: 2026-12-24 20:52+0300\n"
+"PO-Revision-Date: 2026-12-23 04:49+0300\n"
+"Last-Translator: Automatically generated\n"
+"Language-Team: none\n"
+"Language: zh_CN\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "TV Remote"
+msgstr "TV Remote"
+
+msgid "Control an Android TV over the network via ADB"
+msgstr "通过 ADB 在网络上控制 Android TV"
+
+msgid "android;tv;remote;adb;control;network;media;smart;entertainment;google;"
+msgstr "android;tv;电视;遥控器;adb;控制;网络;媒体;智能电视;流媒体;google;"
+
+msgid "Control an Android TV over the network"
+msgstr "通过网络控制 Android TV"
+
+msgid "Eren Seymen"
+msgstr "Eren Seymen"
+
+msgid "TV Remote is an application that lets you control your Android TV from your Linux desktop. It discovers Android TV devices on your local network, pairs with them using a PIN shown on the TV (or connects via ADB), and provides an intuitive remote control interface."
+msgstr "TV Remote 让您可以从 Linux 桌面控制 Android TV。它会查找局域网中的 Android TV 设备，使用电视上显示的 PIN 码配对（或通过 ADB 连接），并提供直观的遥控界面。"
+
+msgid "Features:"
+msgstr "功能："
+
+msgid "Automatic network scanning to discover Android TV devices"
+msgstr "自动扫描网络以查找 Android TV 设备"
+
+msgid "PIN pairing without developer options, like Google's TV remote app"
+msgstr "无需开发者选项即可通过 PIN 码配对，与 Google 的电视遥控应用类似"
+
+msgid "Low-latency input (35-70ms) using scrcpy-server technology"
+msgstr "借助 scrcpy-server 技术实现低延迟输入（35-70 毫秒）"
+
+msgid "Full D-pad navigation, volume controls, and media buttons"
+msgstr "完整的方向键导航、音量控制和媒体按钮"
+
+msgid "Keyboard shortcuts for all remote functions"
+msgstr "所有遥控功能均有键盘快捷键"
+
+msgid "Text input for searching and typing on your TV"
+msgstr "可在电视上搜索和输入文字"
+
+msgid "Open apps and web links on the TV"
+msgstr "在电视上打开应用和网页链接"
+
+msgid "Auto-connect to last used device on startup"
+msgstr "启动时自动连接上次使用的设备"
+
+msgid "Modern GTK/Libadwaita design"
+msgstr "现代化的 GTK/Libadwaita 设计"
+
+msgid "Setup: Scan for your TV, click Connect and enter the code shown on the TV. That is all you need for remote control. If you also want now-playing info and device details, enable ADB over network (port 5555) on the TV."
+msgstr "设置：扫描您的电视，点击“连接”并输入电视上显示的代码。遥控只需这些步骤。如果还想查看正在播放的内容和设备详情，请在电视上启用网络 ADB（端口 5555）。"
+
+msgid "Main remote control interface (Dark)"
+msgstr "主遥控界面（深色）"
+
+msgid "Main remote control interface (Light)"
+msgstr "主遥控界面（浅色）"
+
+msgid "Android"
+msgstr "Android"
+
+msgid "TV"
+msgstr "电视"
+
+msgid "Remote"
+msgstr "遥控器"
+
+msgid "ADB"
+msgstr "ADB"
+
+msgid "Control"
+msgstr "控制"
+
+msgid "Authorize this computer on the TV, then retry."
+msgstr "请在电视上授权此计算机，然后重试。"
+
+msgid "ADB connection failed"
+msgstr "ADB 连接失败"
+
+msgid "Open App on TV"
+msgstr "在电视上打开应用"
+
+msgid "Reload"
+msgstr "重新加载"
+
+msgid "Search apps"
+msgstr "搜索应用"
+
+msgid "No Apps Found"
+msgstr "未找到应用"
+
+msgid "Couldn't List the Apps"
+msgstr "无法列出应用"
+
+msgid "Couldn't update the list of apps"
+msgstr "无法更新应用列表"
+
+msgid "PIN pairing"
+msgstr "PIN 码配对"
+
+msgid "USB debugging (ADB)"
+msgstr "USB 调试 (ADB)"
+
+msgid "Connect to Device"
+msgstr "连接到设备"
+
+msgid "Connect"
+msgstr "连接"
+
+#, python-brace-format
+msgid "Connect with {protocol}"
+msgstr "通过{protocol}连接"
+
+msgid "Forget Device"
+msgstr "忘记设备"
+
+msgid "Choose how to connect"
+msgstr "选择连接方式"
+
+#, python-brace-format
+msgid "Connected with {protocol}"
+msgstr "已通过{protocol}连接"
+
+#, python-brace-format
+msgid "Switch to {protocol}"
+msgstr "切换到{protocol}"
+
+msgid "Already pairing with another device"
+msgstr "正在与另一台设备配对"
+
+#, python-brace-format
+msgid "ADB isn't reachable on {ip}: enable USB debugging and network ADB (port 5555)"
+msgstr "无法访问 {ip} 上的 ADB：请启用 USB 调试和网络 ADB（端口 5555）"
+
+#, python-brace-format
+msgid "{ip} doesn't offer PIN pairing (Android TV Remote service, port 6466)"
+msgstr "{ip} 不支持 PIN 码配对（Android TV Remote 服务，端口 6466）"
+
+msgid "Scan for devices"
+msgstr "扫描设备"
+
+msgid "Current Connection"
+msgstr "当前连接"
+
+msgid "Switch"
+msgstr "切换"
+
+msgid "Device IP (e.g. 192.168.1.50)"
+msgstr "设备 IP（例如 192.168.1.50）"
+
+msgid "Enter an IP address"
+msgstr "请输入 IP 地址"
+
+msgid "Invalid IP address"
+msgstr "IP 地址无效"
+
+msgid "Stopping scan…"
+msgstr "正在停止扫描…"
+
+msgid "No private IPv4 networks found to scan"
+msgstr "未找到可扫描的私有 IPv4 网络"
+
+msgid "Scanning…"
+msgstr "正在扫描…"
+
+#, python-brace-format
+msgid "Scanning {scanned}/{total}"
+msgstr "正在扫描 {scanned}/{total}"
+
+msgid "Pairing"
+msgstr "正在配对"
+
+msgid "Paired"
+msgstr "已配对"
+
+msgid "Scan stopped"
+msgstr "扫描已停止"
+
+#, python-brace-format
+msgid "Scan finished ({count} device found)"
+msgid_plural "Scan finished ({count} devices found)"
+msgstr[0] "扫描完成（找到 {count} 台设备）"
+
+msgid "How to Setup"
+msgstr "如何设置"
+
+msgid "About"
+msgstr "关于"
+
+msgid "Quick Setup (PIN Pairing)"
+msgstr "快速设置（PIN 码配对）"
+
+msgid "Works with most Android TV and Google TV devices without developer options."
+msgstr "适用于大多数 Android TV 和 Google TV 设备，无需开发者选项。"
+
+msgid "1. Same Network"
+msgstr "1. 同一网络"
+
+msgid "Make sure your TV and this computer are on the same network."
+msgstr "确保电视和此计算机位于同一网络。"
+
+msgid "2. Connect"
+msgstr "2. 连接"
+
+msgid "Open 'Manage devices', scan the network and click Connect on your TV."
+msgstr "打开“管理设备”，扫描网络，然后点击您的电视旁的“连接”。"
+
+msgid "3. Enter the Code"
+msgstr "3. 输入代码"
+
+msgid "Type the 6-character code shown on the TV screen. Pairing is only needed once."
+msgstr "输入电视屏幕上显示的 6 位代码。只需配对一次。"
+
+msgid "Advanced Setup (ADB)"
+msgstr "高级设置 (ADB)"
+
+msgid "PIN pairing is enough for remote control. ADB adds now-playing info, device details and low-latency input via scrcpy. Used automatically when port 5555 is open. Switch between ADB and PIN pairing any time in 'Manage devices'."
+msgstr "遥控只需 PIN 码配对即可。ADB 还可提供正在播放的信息、设备详情以及通过 scrcpy 实现的低延迟输入。端口 5555 开放时会自动使用。您可以随时在“管理设备”中切换 ADB 和 PIN 码配对。"
+
+msgid "1. Enable Developer Options"
+msgstr "1. 启用开发者选项"
+
+msgid "Go to Settings > Device Preferences > About. Find 'Build' and click it 7 times until developer mode is enabled."
+msgstr "前往“设置”>“设备偏好设置”>“关于”。找到“版本号”并点击 7 次，直到启用开发者模式。"
+
+msgid "2. Enable ADB Debugging"
+msgstr "2. 启用 ADB 调试"
+
+msgid "Go to Settings > Device Preferences > Developer Options. Enable 'USB debugging' or 'Wireless debugging'."
+msgstr "前往“设置”>“设备偏好设置”>“开发者选项”。启用“USB 调试”或“无线调试”。"
+
+msgid "3. Enable Network Port"
+msgstr "3. 启用网络端口"
+
+msgid "Ensure the TV is listening on port 5555. Some devices may require connecting via USB first and running 'adb tcpip 5555'."
+msgstr "确保电视正在监听端口 5555。某些设备可能需要先通过 USB 连接并运行“adb tcpip 5555”。"
+
+msgid "4. Authorize Connection"
+msgstr "4. 授权连接"
+
+msgid "When you try to connect from this app, look at your TV screen and 'Always allow' the connection request."
+msgstr "从此应用连接时，请查看电视屏幕并选择“始终允许”。"
+
+msgid "Android TV device"
+msgstr "Android TV 设备"
+
+msgid "Input Device"
+msgstr "信号源设备"
+
+msgid "This device has no TV inputs. Choose your TV, and the Input button will switch the TV's inputs from here."
+msgstr "此设备没有电视输入接口。请选择您的电视，之后即可在此用“信号源”按钮切换电视的输入。"
+
+msgid "Choose the TV that the Input button controls."
+msgstr "选择由“信号源”按钮控制的电视。"
+
+msgid "Use Connected Device"
+msgstr "使用已连接的设备"
+
+msgid "Send the Input button to the connected device again"
+msgstr "重新将“信号源”按钮发送到已连接的设备"
+
+msgid "Search again"
+msgstr "重新搜索"
+
+msgid "Select"
+msgstr "选择"
+
+msgid "Current"
+msgstr "当前"
+
+msgid "Has TV inputs"
+msgstr "有电视输入接口"
+
+msgid "No TV inputs"
+msgstr "无电视输入接口"
+
+msgid "No local network found."
+msgstr "未找到本地网络。"
+
+msgid "Searching for devices…"
+msgstr "正在搜索设备…"
+
+msgid ""
+"No other devices found.\n"
+"Make sure the TV is on and on the same network."
+msgstr ""
+"未找到其他设备。\n"
+"请确保电视已开启并位于同一网络。"
+
+msgid "Connecting…"
+msgstr "正在连接…"
+
+msgid "The connection wasn't allowed on the TV."
+msgstr "电视上未允许此连接。"
+
+msgid "The device isn't reachable. Is it turned on?"
+msgstr "无法访问该设备。它开机了吗？"
+
+msgid "Allow the connection on the TV…"
+msgstr "请在电视上允许连接…"
+
+msgid "Could not connect to the TV."
+msgstr "无法连接到电视。"
+
+msgid "Open Link on TV"
+msgstr "在电视上打开链接"
+
+msgid "The TV opens the link in a matching app, such as YouTube, or in a browser."
+msgstr "电视会在合适的应用（如 YouTube）或浏览器中打开链接。"
+
+msgid "Cancel"
+msgstr "取消"
+
+msgid "Open"
+msgstr "打开"
+
+msgid "Starting…"
+msgstr "正在启动…"
+
+msgid "Open App"
+msgstr "打开应用"
+
+msgid "Switch TV"
+msgstr "切换电视"
+
+msgid "Wake TV"
+msgstr "唤醒电视"
+
+msgid "Power"
+msgstr "电源"
+
+#, python-brace-format
+msgid "Power: {keys}"
+msgstr "电源：{keys}"
+
+msgid "Open Link…"
+msgstr "打开链接…"
+
+msgid "Touchpad"
+msgstr "触控板"
+
+msgid "Take Screenshot"
+msgstr "截取屏幕"
+
+msgid "Manage devices"
+msgstr "管理设备"
+
+msgid "Instructions"
+msgstr "使用说明"
+
+msgid "Preferences"
+msgstr "首选项"
+
+msgid "More"
+msgstr "更多"
+
+msgid "Not connected"
+msgstr "未连接"
+
+msgid "Reconnect"
+msgstr "重新连接"
+
+msgid "Close Touchpad"
+msgstr "关闭触控板"
+
+#, python-brace-format
+msgid "Could not connect to {ip}"
+msgstr "无法连接到 {ip}"
+
+msgid "Searching for device…"
+msgstr "正在搜索设备…"
+
+#, python-brace-format
+msgid "{model} was not found on the network"
+msgstr "未在网络中找到 {model}"
+
+msgid "There is no other TV to switch to."
+msgstr "没有其他可切换的电视。"
+
+msgid "Already connecting…"
+msgstr "已在连接…"
+
+msgid "The touchpad needs an ADB connection."
+msgstr "触控板需要 ADB 连接。"
+
+msgid "This TV doesn't allow a virtual mouse."
+msgstr "此电视不允许使用虚拟鼠标。"
+
+msgid "Opening apps needs an ADB connection."
+msgstr "打开应用需要 ADB 连接。"
+
+#, python-brace-format
+msgid "Could not open {app}"
+msgstr "无法打开 {app}"
+
+msgid "The TV couldn't open the link"
+msgstr "电视无法打开该链接"
+
+msgid "Device is not connected."
+msgstr "设备未连接。"
+
+msgid "Could not reach the network"
+msgstr "无法访问网络"
+
+msgid "Waking TV…"
+msgstr "正在唤醒电视…"
+
+msgid "Screenshots need an ADB connection."
+msgstr "截屏需要 ADB 连接。"
+
+#, python-brace-format
+msgid "Connecting to {ip}…"
+msgstr "正在连接到 {ip}…"
+
+msgid "Authorization required"
+msgstr "需要授权"
+
+msgid "Connection failed"
+msgstr "连接失败"
+
+#, python-brace-format
+msgid "Successfully connected to {ip}!"
+msgstr "已成功连接到 {ip}！"
+
+#, python-brace-format
+msgid "Lost connection to {ip}"
+msgstr "与 {ip} 的连接已断开"
+
+msgid "The TV didn't wake up. It may not support waking over the network."
+msgstr "电视未被唤醒。它可能不支持网络唤醒。"
+
+msgid "Reconnecting…"
+msgstr "正在重新连接…"
+
+msgid "Paired with TV"
+msgstr "已与电视配对"
+
+msgid "Fast input isn't available on this TV, so it will respond slowly"
+msgstr "此电视无法使用快速输入，因此响应会较慢"
+
+msgid "Nothing happened? Choose a device with TV inputs."
+msgstr "没有反应？请选择有电视输入接口的设备。"
+
+msgid "Choose…"
+msgstr "选择…"
+
+msgid "Still connecting…"
+msgstr "仍在连接…"
+
+msgid "Disconnected from device."
+msgstr "已断开与设备的连接。"
+
+msgid "The Apps button needs an ADB connection."
+msgstr "“应用”按钮需要 ADB 连接。"
+
+msgid "Failed to send command to TV."
+msgstr "无法向电视发送命令。"
+
+msgid "Failed to send long-press to TV."
+msgstr "无法向电视发送长按操作。"
+
+msgid "Failed to send text input to TV."
+msgstr "无法向电视发送文字。"
+
+msgid "Failed to open notifications."
+msgstr "无法打开通知。"
+
+#, python-brace-format
+msgid "Input button now controls {device}"
+msgstr "“信号源”按钮现在控制 {device}"
+
+msgid "Input button now controls the connected device"
+msgstr "“信号源”按钮现在控制已连接的设备"
+
+msgid "the TV"
+msgstr "电视"
+
+msgid "needs pairing"
+msgstr "需要配对"
+
+msgid "not reachable"
+msgstr "无法访问"
+
+msgid "searching…"
+msgstr "正在搜索…"
+
+msgid "connecting…"
+msgstr "正在连接…"
+
+msgid "not found"
+msgstr "未找到"
+
+msgid "Pairing…"
+msgstr "正在配对…"
+
+msgid "This TV doesn't support PIN pairing. Update \"Android TV Remote Service\" from the Play Store on the TV, or use ADB."
+msgstr "此电视不支持 PIN 码配对。请在电视的 Play 商店中更新“Android TV Remote Service”，或使用 ADB。"
+
+msgid "Could not start pairing with the TV"
+msgstr "无法开始与电视配对"
+
+#, python-brace-format
+msgid "Enter the 6-character code shown on {device}."
+msgstr "请输入 {device} 上显示的 6 位代码。"
+
+msgid "Enter the 6-character code shown on the TV."
+msgstr "请输入电视上显示的 6 位代码。"
+
+msgid "Pair with TV"
+msgstr "与电视配对"
+
+msgid "Pair"
+msgstr "配对"
+
+msgid "Pairing failed"
+msgstr "配对失败"
+
+msgid "Wrong code. The TV is showing a new one."
+msgstr "代码错误。电视正在显示新代码。"
+
+msgid "The connected device"
+msgstr "已连接的设备"
+
+msgid "General"
+msgstr "常规"
+
+msgid "Connection"
+msgstr "连接"
+
+msgid "Reconnect Automatically"
+msgstr "自动重新连接"
+
+msgid "Try a few times when the connection to the device drops"
+msgstr "与设备的连接断开时重试几次"
+
+msgid "Input Button"
+msgstr "“信号源”按钮"
+
+msgid "For streaming boxes without TV inputs: send the Input button to your TV instead."
+msgstr "适用于没有电视输入接口的流媒体盒子：改为将“信号源”按钮发送到您的电视。"
+
+msgid "Controls"
+msgstr "控制对象"
+
+msgid "Use the connected device"
+msgstr "使用已连接的设备"
+
+msgid "Connect to a device to enable controls"
+msgstr "连接设备以启用控制"
+
+msgid "Up"
+msgstr "上"
+
+msgid "Left"
+msgstr "左"
+
+msgid "Enter"
+msgstr "确定"
+
+msgid "Right"
+msgstr "右"
+
+msgid "Down"
+msgstr "下"
+
+msgid "Back"
+msgstr "返回"
+
+msgid "Home"
+msgstr "主屏幕"
+
+msgid "Apps"
+msgstr "应用"
+
+msgid "Assistant"
+msgstr "助理"
+
+msgid "Menu"
+msgstr "菜单"
+
+msgid "Subtitles"
+msgstr "字幕"
+
+msgid "Input"
+msgstr "信号源"
+
+msgid "Focus keyboard for text input"
+msgstr "聚焦键盘以输入文字"
+
+msgid "OK/Select"
+msgstr "确定/选择"
+
+msgid "Prev"
+msgstr "上一个"
+
+msgid "Play/Pause"
+msgstr "播放/暂停"
+
+msgid "Next"
+msgstr "下一个"
+
+#, python-brace-format
+msgid "Press {keys} to focus keyboard"
+msgstr "按 {keys} 聚焦键盘"
+
+msgid "Find (YouTube)"
+msgstr "查找 (YouTube)"
+
+msgid "Notifications"
+msgstr "通知"
+
+msgid "Mute"
+msgstr "静音"
+
+msgid "Volume"
+msgstr "音量"
+
+#, python-brace-format
+msgid "Up: {keys}"
+msgstr "增大：{keys}"
+
+#, python-brace-format
+msgid "Down: {keys}"
+msgstr "减小：{keys}"
+
+#, python-brace-format
+msgid "Connected to {ip} (Android {version})"
+msgstr "已连接到 {ip}（Android {version}）"
+
+#, python-brace-format
+msgid "Connected to {ip}"
+msgstr "已连接到 {ip}"
+
+#, python-brace-format
+msgid "{connected} via ADB"
+msgstr "{connected}，通过 ADB"
+
+#, python-brace-format
+msgid "{connected} via PIN pairing"
+msgstr "{connected}，通过 PIN 码配对"
+
+msgid "Type or Ctrl+V to paste (Esc to exit)"
+msgstr "输入文字或按 Ctrl+V 粘贴（Esc 退出）"
+
+msgid "Choose Input Device…"
+msgstr "选择信号源设备…"
+
+msgid "Input (this device has no TV inputs)"
+msgstr "信号源（此设备没有电视输入接口）"
+
+msgid "Right-click to choose the device"
+msgstr "右键点击以选择设备"
+
+msgid "TV Screenshot"
+msgstr "电视截屏"
+
+msgid "Take again"
+msgstr "重新截取"
+
+msgid "Couldn't Take a Screenshot"
+msgstr "无法截取屏幕"
+
+msgid "Playing video usually appears black; menus and apps are captured."
+msgstr "正在播放的视频通常显示为黑色；菜单和应用可以正常截取。"
+
+msgid "Copy"
+msgstr "复制"
+
+msgid "Save…"
+msgstr "保存…"
+
+msgid "Copied to the clipboard"
+msgstr "已复制到剪贴板"
+
+msgid "Save Screenshot"
+msgstr "保存截屏"
+
+msgid "Screenshot saved"
+msgstr "截屏已保存"
+
+msgid "Could not save the screenshot"
+msgstr "无法保存截屏"
+
+msgid "Volume Up"
+msgstr "增大音量"
+
+msgid "Volume Down"
+msgstr "减小音量"
+
+msgid "Previous"
+msgstr "上一个"
+
+msgid "Google Assistant"
+msgstr "Google 助理"
+
+msgid "Captions/Subtitles"
+msgstr "字幕"
+
+msgid "Focus Keyboard"
+msgstr "聚焦键盘"
+
+msgid "Open Link"
+msgstr "打开链接"
+
+msgid "Rewind"
+msgstr "快退"
+
+msgid "Fast Forward"
+msgstr "快进"
+
+msgid "Stop"
+msgstr "停止"
+
+msgid "Channel Up"
+msgstr "下一频道"
+
+msgid "Channel Down"
+msgstr "上一频道"
+
+msgid "TV Guide"
+msgstr "电视指南"
+
+msgid "Info"
+msgstr "信息"
+
+msgid "Settings"
+msgstr "设置"
+
+msgid "Red"
+msgstr "红色"
+
+msgid "Green"
+msgstr "绿色"
+
+msgid "Yellow"
+msgstr "黄色"
+
+msgid "Blue"
+msgstr "蓝色"
+
+msgid "Navigation"
+msgstr "导航"
+
+msgid "System"
+msgstr "系统"
+
+msgid "Media"
+msgstr "媒体"
+
+msgid "TV Controls"
+msgstr "电视控制"
+
+msgid "Other"
+msgstr "其他"
+
+msgid "More Menu"
+msgstr "“更多”菜单"
+
+msgid "More Keys"
+msgstr "更多按键"
+
+msgid "Reset to default"
+msgstr "恢复默认"
+
+msgid "Not set"
+msgstr "未设置"
+
+#, python-brace-format
+msgid "Press a key for “{action}”"
+msgstr "请为“{action}”按下一个键"
+
+msgid "Press Escape to cancel."
+msgstr "按 Esc 取消。"
+
+msgid "This key can't be used. Press another one, without Ctrl, Alt or Super."
+msgstr "无法使用此键。请按其他键，不要同时按 Ctrl、Alt 或 Super。"
+
+msgid "Each of these keys triggers this action."
+msgstr "按下其中任意一个键都会触发此操作。"
+
+msgid "Add Key…"
+msgstr "添加按键…"
+
+msgid "Numeric keypad"
+msgstr "数字小键盘"
+
+msgid "Remove"
+msgstr "移除"
+
+#, python-brace-format
+msgid "Reassign “{key}”?"
+msgstr "重新分配“{key}”？"
+
+#, python-brace-format
+msgid "This key is already used for “{action}”."
+msgstr "此键已用于“{action}”。"
+
+msgid "Reassign"
+msgstr "重新分配"
+
+msgid "Shortcuts"
+msgstr "快捷键"
+
+msgid "Select an action to change its keys."
+msgstr "选择一个操作以更改其按键。"
+
+msgid "Reset All Shortcuts…"
+msgstr "重置所有快捷键…"
+
+msgid "Reset All Shortcuts?"
+msgstr "重置所有快捷键？"
+
+msgid "The keys you changed will go back to their defaults."
+msgstr "您更改过的按键将恢复为默认值。"
+
+msgid "Reset"
+msgstr "重置"
+
+msgid ""
+"Drag to move the pointer\n"
+"Click to select · Right-click to go back\n"
+"Scroll to scroll"
+msgstr ""
+"拖动以移动指针\n"
+"点击选择 · 右键返回\n"
+"使用滚轮滚动"

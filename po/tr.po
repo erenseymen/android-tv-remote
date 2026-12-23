@@ -1,0 +1,845 @@
+# Turkish translations for TV Remote.
+# Copyright (C) 2026 Eren Seymen
+# This file is distributed under the same license as the TV Remote package.
+# Automatically generated, 2026.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: TV Remote\n"
+"Report-Msgid-Bugs-To: https://github.com/erenseymen/android-tv-remote/issues\n"
+"POT-Creation-Date: 2026-12-24 20:52+0300\n"
+"PO-Revision-Date: 2026-12-23 04:49+0300\n"
+"Last-Translator: Automatically generated\n"
+"Language-Team: none\n"
+"Language: tr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "TV Remote"
+msgstr "TV Remote"
+
+msgid "Control an Android TV over the network via ADB"
+msgstr "Android TV'yi ağ üzerinden ADB ile kontrol edin"
+
+msgid "android;tv;remote;adb;control;network;media;smart;entertainment;google;"
+msgstr "android;tv;kumanda;uzaktan;adb;kontrol;ağ;medya;akıllı;televizyon;google;"
+
+msgid "Control an Android TV over the network"
+msgstr "Android TV'yi ağ üzerinden kontrol edin"
+
+msgid "Eren Seymen"
+msgstr "Eren Seymen"
+
+msgid "TV Remote is an application that lets you control your Android TV from your Linux desktop. It discovers Android TV devices on your local network, pairs with them using a PIN shown on the TV (or connects via ADB), and provides an intuitive remote control interface."
+msgstr "TV Remote, Android TV'nizi Linux masaüstünüzden kontrol etmenizi sağlar. Yerel ağınızdaki Android TV cihazlarını bulur, TV'de gösterilen PIN ile eşleşir (veya ADB ile bağlanır) ve kullanımı kolay bir kumanda arayüzü sunar."
+
+msgid "Features:"
+msgstr "Özellikler:"
+
+msgid "Automatic network scanning to discover Android TV devices"
+msgstr "Android TV cihazlarını bulmak için otomatik ağ taraması"
+
+msgid "PIN pairing without developer options, like Google's TV remote app"
+msgstr "Google'ın TV kumandası uygulaması gibi, geliştirici seçenekleri gerektirmeyen PIN eşleştirme"
+
+msgid "Low-latency input (35-70ms) using scrcpy-server technology"
+msgstr "scrcpy-server teknolojisiyle düşük gecikmeli giriş (35-70 ms)"
+
+msgid "Full D-pad navigation, volume controls, and media buttons"
+msgstr "Tam yön tuşu gezinmesi, ses kontrolleri ve medya düğmeleri"
+
+msgid "Keyboard shortcuts for all remote functions"
+msgstr "Tüm kumanda işlevleri için klavye kısayolları"
+
+msgid "Text input for searching and typing on your TV"
+msgstr "TV'de arama yapmak ve yazmak için metin girişi"
+
+msgid "Open apps and web links on the TV"
+msgstr "TV'de uygulama ve web bağlantısı açma"
+
+msgid "Auto-connect to last used device on startup"
+msgstr "Açılışta son kullanılan cihaza otomatik bağlanma"
+
+msgid "Modern GTK/Libadwaita design"
+msgstr "Modern GTK/Libadwaita tasarımı"
+
+msgid "Setup: Scan for your TV, click Connect and enter the code shown on the TV. That is all you need for remote control. If you also want now-playing info and device details, enable ADB over network (port 5555) on the TV."
+msgstr "Kurulum: TV'nizi taratın, Bağlan'a tıklayın ve TV'de gösterilen kodu girin. Uzaktan kontrol için bu kadarı yeterli. Oynatılan medya bilgisini ve cihaz ayrıntılarını da istiyorsanız TV'de ağ üzerinden ADB'yi (port 5555) açın."
+
+msgid "Main remote control interface (Dark)"
+msgstr "Ana kumanda arayüzü (koyu)"
+
+msgid "Main remote control interface (Light)"
+msgstr "Ana kumanda arayüzü (açık)"
+
+msgid "Android"
+msgstr "Android"
+
+msgid "TV"
+msgstr "TV"
+
+msgid "Remote"
+msgstr "Kumanda"
+
+msgid "ADB"
+msgstr "ADB"
+
+msgid "Control"
+msgstr "Kontrol"
+
+msgid "Authorize this computer on the TV, then retry."
+msgstr "TV'de bu bilgisayara izin verin, sonra yeniden deneyin."
+
+msgid "ADB connection failed"
+msgstr "ADB bağlantısı kurulamadı"
+
+msgid "Open App on TV"
+msgstr "TV'de Uygulama Aç"
+
+msgid "Reload"
+msgstr "Yenile"
+
+msgid "Search apps"
+msgstr "Uygulama ara"
+
+msgid "No Apps Found"
+msgstr "Uygulama Bulunamadı"
+
+msgid "Couldn't List the Apps"
+msgstr "Uygulamalar Listelenemedi"
+
+msgid "Couldn't update the list of apps"
+msgstr "Uygulama listesi güncellenemedi"
+
+msgid "PIN pairing"
+msgstr "PIN eşleştirme"
+
+msgid "USB debugging (ADB)"
+msgstr "USB hata ayıklama (ADB)"
+
+msgid "Connect to Device"
+msgstr "Cihaza Bağlan"
+
+msgid "Connect"
+msgstr "Bağlan"
+
+#, python-brace-format
+msgid "Connect with {protocol}"
+msgstr "{protocol} ile bağlan"
+
+msgid "Forget Device"
+msgstr "Cihazı Unut"
+
+msgid "Choose how to connect"
+msgstr "Bağlanma yöntemini seç"
+
+#, python-brace-format
+msgid "Connected with {protocol}"
+msgstr "{protocol} ile bağlı"
+
+#, python-brace-format
+msgid "Switch to {protocol}"
+msgstr "{protocol} yöntemine geç"
+
+msgid "Already pairing with another device"
+msgstr "Zaten başka bir cihazla eşleştiriliyor"
+
+#, python-brace-format
+msgid "ADB isn't reachable on {ip}: enable USB debugging and network ADB (port 5555)"
+msgstr "{ip} adresinde ADB'ye ulaşılamıyor: USB hata ayıklamayı ve ağ üzerinden ADB'yi (port 5555) açın"
+
+#, python-brace-format
+msgid "{ip} doesn't offer PIN pairing (Android TV Remote service, port 6466)"
+msgstr "{ip} PIN eşleştirme sunmuyor (Android TV Remote hizmeti, port 6466)"
+
+msgid "Scan for devices"
+msgstr "Cihaz tara"
+
+msgid "Current Connection"
+msgstr "Geçerli Bağlantı"
+
+msgid "Switch"
+msgstr "Değiştir"
+
+msgid "Device IP (e.g. 192.168.1.50)"
+msgstr "Cihaz IP'si (örn. 192.168.1.50)"
+
+msgid "Enter an IP address"
+msgstr "Bir IP adresi girin"
+
+msgid "Invalid IP address"
+msgstr "Geçersiz IP adresi"
+
+msgid "Stopping scan…"
+msgstr "Tarama durduruluyor…"
+
+msgid "No private IPv4 networks found to scan"
+msgstr "Taranacak özel IPv4 ağı bulunamadı"
+
+msgid "Scanning…"
+msgstr "Taranıyor…"
+
+#, python-brace-format
+msgid "Scanning {scanned}/{total}"
+msgstr "Taranıyor: {scanned}/{total}"
+
+msgid "Pairing"
+msgstr "Eşleştiriliyor"
+
+msgid "Paired"
+msgstr "Eşleştirildi"
+
+msgid "Scan stopped"
+msgstr "Tarama durduruldu"
+
+#, python-brace-format
+msgid "Scan finished ({count} device found)"
+msgid_plural "Scan finished ({count} devices found)"
+msgstr[0] "Tarama bitti ({count} cihaz bulundu)"
+msgstr[1] "Tarama bitti ({count} cihaz bulundu)"
+
+msgid "How to Setup"
+msgstr "Nasıl Kurulur"
+
+msgid "About"
+msgstr "Hakkında"
+
+msgid "Quick Setup (PIN Pairing)"
+msgstr "Hızlı Kurulum (PIN Eşleştirme)"
+
+msgid "Works with most Android TV and Google TV devices without developer options."
+msgstr "Çoğu Android TV ve Google TV cihazında geliştirici seçenekleri olmadan çalışır."
+
+msgid "1. Same Network"
+msgstr "1. Aynı Ağ"
+
+msgid "Make sure your TV and this computer are on the same network."
+msgstr "TV'nizin ve bu bilgisayarın aynı ağda olduğundan emin olun."
+
+msgid "2. Connect"
+msgstr "2. Bağlan"
+
+msgid "Open 'Manage devices', scan the network and click Connect on your TV."
+msgstr "“Cihazları yönet”i açın, ağı taratın ve TV'nizin yanındaki Bağlan'a tıklayın."
+
+msgid "3. Enter the Code"
+msgstr "3. Kodu Gir"
+
+msgid "Type the 6-character code shown on the TV screen. Pairing is only needed once."
+msgstr "TV ekranında gösterilen 6 karakterli kodu yazın. Eşleştirme yalnızca bir kez gerekir."
+
+msgid "Advanced Setup (ADB)"
+msgstr "Gelişmiş Kurulum (ADB)"
+
+msgid "PIN pairing is enough for remote control. ADB adds now-playing info, device details and low-latency input via scrcpy. Used automatically when port 5555 is open. Switch between ADB and PIN pairing any time in 'Manage devices'."
+msgstr "Uzaktan kontrol için PIN eşleştirme yeterlidir. ADB; oynatılan medya bilgisini, cihaz ayrıntılarını ve scrcpy ile düşük gecikmeli girişi ekler. Port 5555 açıksa otomatik kullanılır. ADB ile PIN eşleştirme arasında “Cihazları yönet”ten istediğiniz zaman geçebilirsiniz."
+
+msgid "1. Enable Developer Options"
+msgstr "1. Geliştirici Seçeneklerini Aç"
+
+msgid "Go to Settings > Device Preferences > About. Find 'Build' and click it 7 times until developer mode is enabled."
+msgstr "Ayarlar > Cihaz Tercihleri > Hakkında bölümüne gidin. “Derleme”yi bulun ve geliştirici modu açılana kadar 7 kez tıklayın."
+
+msgid "2. Enable ADB Debugging"
+msgstr "2. ADB Hata Ayıklamayı Aç"
+
+msgid "Go to Settings > Device Preferences > Developer Options. Enable 'USB debugging' or 'Wireless debugging'."
+msgstr "Ayarlar > Cihaz Tercihleri > Geliştirici Seçenekleri bölümüne gidin. “USB hata ayıklama” veya “Kablosuz hata ayıklama”yı açın."
+
+msgid "3. Enable Network Port"
+msgstr "3. Ağ Portunu Aç"
+
+msgid "Ensure the TV is listening on port 5555. Some devices may require connecting via USB first and running 'adb tcpip 5555'."
+msgstr "TV'nin 5555 portunu dinlediğinden emin olun. Bazı cihazlarda önce USB ile bağlanıp “adb tcpip 5555” komutunu çalıştırmak gerekebilir."
+
+msgid "4. Authorize Connection"
+msgstr "4. Bağlantıya İzin Ver"
+
+msgid "When you try to connect from this app, look at your TV screen and 'Always allow' the connection request."
+msgstr "Bu uygulamadan bağlanırken TV ekranına bakın ve bağlantı isteğine “Her zaman izin ver” deyin."
+
+msgid "Android TV device"
+msgstr "Android TV cihazı"
+
+msgid "Input Device"
+msgstr "Giriş Cihazı"
+
+msgid "This device has no TV inputs. Choose your TV, and the Input button will switch the TV's inputs from here."
+msgstr "Bu cihazda TV girişi yok. TV'nizi seçin; Giriş düğmesi TV'nin girişlerini buradan değiştirsin."
+
+msgid "Choose the TV that the Input button controls."
+msgstr "Giriş düğmesinin kontrol edeceği TV'yi seçin."
+
+msgid "Use Connected Device"
+msgstr "Bağlı Cihazı Kullan"
+
+msgid "Send the Input button to the connected device again"
+msgstr "Giriş düğmesini yeniden bağlı cihaza gönder"
+
+msgid "Search again"
+msgstr "Yeniden ara"
+
+msgid "Select"
+msgstr "Seç"
+
+msgid "Current"
+msgstr "Geçerli"
+
+msgid "Has TV inputs"
+msgstr "TV girişleri var"
+
+msgid "No TV inputs"
+msgstr "TV girişi yok"
+
+msgid "No local network found."
+msgstr "Yerel ağ bulunamadı."
+
+msgid "Searching for devices…"
+msgstr "Cihazlar aranıyor…"
+
+msgid ""
+"No other devices found.\n"
+"Make sure the TV is on and on the same network."
+msgstr ""
+"Başka cihaz bulunamadı.\n"
+"TV'nin açık ve aynı ağda olduğundan emin olun."
+
+msgid "Connecting…"
+msgstr "Bağlanıyor…"
+
+msgid "The connection wasn't allowed on the TV."
+msgstr "TV'de bağlantıya izin verilmedi."
+
+msgid "The device isn't reachable. Is it turned on?"
+msgstr "Cihaza ulaşılamıyor. Açık mı?"
+
+msgid "Allow the connection on the TV…"
+msgstr "TV'de bağlantıya izin verin…"
+
+msgid "Could not connect to the TV."
+msgstr "TV'ye bağlanılamadı."
+
+msgid "Open Link on TV"
+msgstr "TV'de Bağlantı Aç"
+
+msgid "The TV opens the link in a matching app, such as YouTube, or in a browser."
+msgstr "TV, bağlantıyı YouTube gibi uygun bir uygulamada veya tarayıcıda açar."
+
+msgid "Cancel"
+msgstr "İptal"
+
+msgid "Open"
+msgstr "Aç"
+
+msgid "Starting…"
+msgstr "Başlatılıyor…"
+
+msgid "Open App"
+msgstr "Uygulama Aç"
+
+msgid "Switch TV"
+msgstr "TV değiştir"
+
+msgid "Wake TV"
+msgstr "TV'yi Uyandır"
+
+msgid "Power"
+msgstr "Güç"
+
+#, python-brace-format
+msgid "Power: {keys}"
+msgstr "Güç: {keys}"
+
+msgid "Open Link…"
+msgstr "Bağlantı Aç…"
+
+msgid "Touchpad"
+msgstr "Dokunmatik Yüzey"
+
+msgid "Take Screenshot"
+msgstr "Ekran Görüntüsü Al"
+
+msgid "Manage devices"
+msgstr "Cihazları yönet"
+
+msgid "Instructions"
+msgstr "Yardım"
+
+msgid "Preferences"
+msgstr "Tercihler"
+
+msgid "More"
+msgstr "Diğer"
+
+msgid "Not connected"
+msgstr "Bağlı değil"
+
+msgid "Reconnect"
+msgstr "Yeniden Bağlan"
+
+msgid "Close Touchpad"
+msgstr "Dokunmatik Yüzeyi Kapat"
+
+#, python-brace-format
+msgid "Could not connect to {ip}"
+msgstr "{ip} adresine bağlanılamadı"
+
+msgid "Searching for device…"
+msgstr "Cihaz aranıyor…"
+
+#, python-brace-format
+msgid "{model} was not found on the network"
+msgstr "{model} ağda bulunamadı"
+
+msgid "There is no other TV to switch to."
+msgstr "Geçilecek başka TV yok."
+
+msgid "Already connecting…"
+msgstr "Zaten bağlanıyor…"
+
+msgid "The touchpad needs an ADB connection."
+msgstr "Dokunmatik yüzey için ADB bağlantısı gerekir."
+
+msgid "This TV doesn't allow a virtual mouse."
+msgstr "Bu TV sanal fareye izin vermiyor."
+
+msgid "Opening apps needs an ADB connection."
+msgstr "Uygulama açmak için ADB bağlantısı gerekir."
+
+#, python-brace-format
+msgid "Could not open {app}"
+msgstr "{app} açılamadı"
+
+msgid "The TV couldn't open the link"
+msgstr "TV bağlantıyı açamadı"
+
+msgid "Device is not connected."
+msgstr "Cihaz bağlı değil."
+
+msgid "Could not reach the network"
+msgstr "Ağa ulaşılamadı"
+
+msgid "Waking TV…"
+msgstr "TV uyandırılıyor…"
+
+msgid "Screenshots need an ADB connection."
+msgstr "Ekran görüntüsü için ADB bağlantısı gerekir."
+
+#, python-brace-format
+msgid "Connecting to {ip}…"
+msgstr "{ip} adresine bağlanıyor…"
+
+msgid "Authorization required"
+msgstr "İzin gerekiyor"
+
+msgid "Connection failed"
+msgstr "Bağlantı kurulamadı"
+
+#, python-brace-format
+msgid "Successfully connected to {ip}!"
+msgstr "{ip} adresine bağlanıldı!"
+
+#, python-brace-format
+msgid "Lost connection to {ip}"
+msgstr "{ip} ile bağlantı koptu"
+
+msgid "The TV didn't wake up. It may not support waking over the network."
+msgstr "TV uyanmadı. Ağdan uyandırmayı desteklemiyor olabilir."
+
+msgid "Reconnecting…"
+msgstr "Yeniden bağlanıyor…"
+
+msgid "Paired with TV"
+msgstr "TV ile eşleştirildi"
+
+msgid "Fast input isn't available on this TV, so it will respond slowly"
+msgstr "Bu TV'de hızlı giriş kullanılamıyor, bu yüzden yavaş yanıt verecek"
+
+msgid "Nothing happened? Choose a device with TV inputs."
+msgstr "Bir şey olmadı mı? TV girişleri olan bir cihaz seçin."
+
+msgid "Choose…"
+msgstr "Seç…"
+
+msgid "Still connecting…"
+msgstr "Hâlâ bağlanıyor…"
+
+msgid "Disconnected from device."
+msgstr "Cihaz bağlantısı kesildi."
+
+msgid "The Apps button needs an ADB connection."
+msgstr "Uygulamalar düğmesi için ADB bağlantısı gerekir."
+
+msgid "Failed to send command to TV."
+msgstr "Komut TV'ye gönderilemedi."
+
+msgid "Failed to send long-press to TV."
+msgstr "Uzun basma TV'ye gönderilemedi."
+
+msgid "Failed to send text input to TV."
+msgstr "Metin TV'ye gönderilemedi."
+
+msgid "Failed to open notifications."
+msgstr "Bildirimler açılamadı."
+
+#, python-brace-format
+msgid "Input button now controls {device}"
+msgstr "Giriş düğmesi artık şunu kontrol ediyor: {device}"
+
+msgid "Input button now controls the connected device"
+msgstr "Giriş düğmesi artık bağlı cihazı kontrol ediyor"
+
+msgid "the TV"
+msgstr "TV"
+
+msgid "needs pairing"
+msgstr "eşleştirme gerekiyor"
+
+msgid "not reachable"
+msgstr "ulaşılamıyor"
+
+msgid "searching…"
+msgstr "aranıyor…"
+
+msgid "connecting…"
+msgstr "bağlanıyor…"
+
+msgid "not found"
+msgstr "bulunamadı"
+
+msgid "Pairing…"
+msgstr "Eşleştiriliyor…"
+
+msgid "This TV doesn't support PIN pairing. Update \"Android TV Remote Service\" from the Play Store on the TV, or use ADB."
+msgstr "Bu TV PIN eşleştirmeyi desteklemiyor. TV'deki Play Store'dan “Android TV Remote Service” uygulamasını güncelleyin veya ADB kullanın."
+
+msgid "Could not start pairing with the TV"
+msgstr "TV ile eşleştirme başlatılamadı"
+
+#, python-brace-format
+msgid "Enter the 6-character code shown on {device}."
+msgstr "{device} ekranında gösterilen 6 karakterli kodu girin."
+
+msgid "Enter the 6-character code shown on the TV."
+msgstr "TV'de gösterilen 6 karakterli kodu girin."
+
+msgid "Pair with TV"
+msgstr "TV ile Eşleştir"
+
+msgid "Pair"
+msgstr "Eşleştir"
+
+msgid "Pairing failed"
+msgstr "Eşleştirme başarısız"
+
+msgid "Wrong code. The TV is showing a new one."
+msgstr "Kod yanlış. TV yeni bir kod gösteriyor."
+
+msgid "The connected device"
+msgstr "Bağlı cihaz"
+
+msgid "General"
+msgstr "Genel"
+
+msgid "Connection"
+msgstr "Bağlantı"
+
+msgid "Reconnect Automatically"
+msgstr "Otomatik Yeniden Bağlan"
+
+msgid "Try a few times when the connection to the device drops"
+msgstr "Cihazla bağlantı koptuğunda birkaç kez dene"
+
+msgid "Input Button"
+msgstr "Giriş Düğmesi"
+
+msgid "For streaming boxes without TV inputs: send the Input button to your TV instead."
+msgstr "TV girişi olmayan yayın kutuları için: Giriş düğmesini TV'nize gönderir."
+
+msgid "Controls"
+msgstr "Kontrol ettiği cihaz"
+
+msgid "Use the connected device"
+msgstr "Bağlı cihazı kullan"
+
+msgid "Connect to a device to enable controls"
+msgstr "Kontrolleri kullanmak için bir cihaza bağlanın"
+
+msgid "Up"
+msgstr "Yukarı"
+
+msgid "Left"
+msgstr "Sol"
+
+msgid "Enter"
+msgstr "Tamam"
+
+msgid "Right"
+msgstr "Sağ"
+
+msgid "Down"
+msgstr "Aşağı"
+
+msgid "Back"
+msgstr "Geri"
+
+msgid "Home"
+msgstr "Ana Ekran"
+
+msgid "Apps"
+msgstr "Uygulamalar"
+
+msgid "Assistant"
+msgstr "Asistan"
+
+msgid "Menu"
+msgstr "Menü"
+
+msgid "Subtitles"
+msgstr "Altyazılar"
+
+msgid "Input"
+msgstr "Giriş"
+
+msgid "Focus keyboard for text input"
+msgstr "Yazmak için klavyeye odaklanın"
+
+msgid "OK/Select"
+msgstr "Tamam/Seç"
+
+msgid "Prev"
+msgstr "Önceki"
+
+msgid "Play/Pause"
+msgstr "Oynat/Duraklat"
+
+msgid "Next"
+msgstr "Sonraki"
+
+#, python-brace-format
+msgid "Press {keys} to focus keyboard"
+msgstr "Klavye için {keys} tuşuna basın"
+
+msgid "Find (YouTube)"
+msgstr "Bul (YouTube)"
+
+msgid "Notifications"
+msgstr "Bildirimler"
+
+msgid "Mute"
+msgstr "Sessiz"
+
+msgid "Volume"
+msgstr "Ses"
+
+#, python-brace-format
+msgid "Up: {keys}"
+msgstr "Aç: {keys}"
+
+#, python-brace-format
+msgid "Down: {keys}"
+msgstr "Kıs: {keys}"
+
+#, python-brace-format
+msgid "Connected to {ip} (Android {version})"
+msgstr "{ip} adresine bağlı (Android {version})"
+
+#, python-brace-format
+msgid "Connected to {ip}"
+msgstr "{ip} adresine bağlı"
+
+#, python-brace-format
+msgid "{connected} via ADB"
+msgstr "{connected}, ADB ile"
+
+#, python-brace-format
+msgid "{connected} via PIN pairing"
+msgstr "{connected}, PIN eşleştirme ile"
+
+msgid "Type or Ctrl+V to paste (Esc to exit)"
+msgstr "Yazın veya Ctrl+V ile yapıştırın (çıkış: Esc)"
+
+msgid "Choose Input Device…"
+msgstr "Giriş Cihazını Seç…"
+
+msgid "Input (this device has no TV inputs)"
+msgstr "Giriş (bu cihazda TV girişi yok)"
+
+msgid "Right-click to choose the device"
+msgstr "Cihazı seçmek için sağ tıklayın"
+
+msgid "TV Screenshot"
+msgstr "TV Ekran Görüntüsü"
+
+msgid "Take again"
+msgstr "Yeniden al"
+
+msgid "Couldn't Take a Screenshot"
+msgstr "Ekran Görüntüsü Alınamadı"
+
+msgid "Playing video usually appears black; menus and apps are captured."
+msgstr "Oynatılan video genellikle siyah görünür; menüler ve uygulamalar yakalanır."
+
+msgid "Copy"
+msgstr "Kopyala"
+
+msgid "Save…"
+msgstr "Kaydet…"
+
+msgid "Copied to the clipboard"
+msgstr "Panoya kopyalandı"
+
+msgid "Save Screenshot"
+msgstr "Ekran Görüntüsünü Kaydet"
+
+msgid "Screenshot saved"
+msgstr "Ekran görüntüsü kaydedildi"
+
+msgid "Could not save the screenshot"
+msgstr "Ekran görüntüsü kaydedilemedi"
+
+msgid "Volume Up"
+msgstr "Sesi Aç"
+
+msgid "Volume Down"
+msgstr "Sesi Kıs"
+
+msgid "Previous"
+msgstr "Önceki"
+
+msgid "Google Assistant"
+msgstr "Google Asistan"
+
+msgid "Captions/Subtitles"
+msgstr "Altyazılar"
+
+msgid "Focus Keyboard"
+msgstr "Klavyeye Odaklan"
+
+msgid "Open Link"
+msgstr "Bağlantı Aç"
+
+msgid "Rewind"
+msgstr "Geri Sar"
+
+msgid "Fast Forward"
+msgstr "İleri Sar"
+
+msgid "Stop"
+msgstr "Durdur"
+
+msgid "Channel Up"
+msgstr "Sonraki Kanal"
+
+msgid "Channel Down"
+msgstr "Önceki Kanal"
+
+msgid "TV Guide"
+msgstr "TV Rehberi"
+
+msgid "Info"
+msgstr "Bilgi"
+
+msgid "Settings"
+msgstr "Ayarlar"
+
+msgid "Red"
+msgstr "Kırmızı"
+
+msgid "Green"
+msgstr "Yeşil"
+
+msgid "Yellow"
+msgstr "Sarı"
+
+msgid "Blue"
+msgstr "Mavi"
+
+msgid "Navigation"
+msgstr "Gezinme"
+
+msgid "System"
+msgstr "Sistem"
+
+msgid "Media"
+msgstr "Medya"
+
+msgid "TV Controls"
+msgstr "TV Kontrolleri"
+
+msgid "Other"
+msgstr "Diğer"
+
+msgid "More Menu"
+msgstr "Diğer Menüsü"
+
+msgid "More Keys"
+msgstr "Ek Tuşlar"
+
+msgid "Reset to default"
+msgstr "Varsayılana sıfırla"
+
+msgid "Not set"
+msgstr "Atanmamış"
+
+#, python-brace-format
+msgid "Press a key for “{action}”"
+msgstr "“{action}” için bir tuşa basın"
+
+msgid "Press Escape to cancel."
+msgstr "Vazgeçmek için Escape'e basın."
+
+msgid "This key can't be used. Press another one, without Ctrl, Alt or Super."
+msgstr "Bu tuş kullanılamaz. Ctrl, Alt veya Super olmadan başka bir tuşa basın."
+
+msgid "Each of these keys triggers this action."
+msgstr "Bu tuşların her biri bu eylemi çalıştırır."
+
+msgid "Add Key…"
+msgstr "Tuş Ekle…"
+
+msgid "Numeric keypad"
+msgstr "Sayısal tuş takımı"
+
+msgid "Remove"
+msgstr "Kaldır"
+
+#, python-brace-format
+msgid "Reassign “{key}”?"
+msgstr "“{key}” yeniden atansın mı?"
+
+#, python-brace-format
+msgid "This key is already used for “{action}”."
+msgstr "Bu tuş zaten “{action}” için kullanılıyor."
+
+msgid "Reassign"
+msgstr "Yeniden Ata"
+
+msgid "Shortcuts"
+msgstr "Kısayollar"
+
+msgid "Select an action to change its keys."
+msgstr "Tuşlarını değiştirmek için bir eylem seçin."
+
+msgid "Reset All Shortcuts…"
+msgstr "Tüm Kısayolları Sıfırla…"
+
+msgid "Reset All Shortcuts?"
+msgstr "Tüm Kısayollar Sıfırlansın mı?"
+
+msgid "The keys you changed will go back to their defaults."
+msgstr "Değiştirdiğiniz tuşlar varsayılana dönecek."
+
+msgid "Reset"
+msgstr "Sıfırla"
+
+msgid ""
+"Drag to move the pointer\n"
+"Click to select · Right-click to go back\n"
+"Scroll to scroll"
+msgstr ""
+"İmleci hareket ettirmek için sürükleyin\n"
+"Seçmek için tıklayın · Geri gitmek için sağ tıklayın\n"
+"Kaydırmak için tekerleği kullanın"

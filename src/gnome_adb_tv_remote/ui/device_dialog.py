@@ -23,6 +23,7 @@ gi.require_version("Gdk", "4.0")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
 
+from ..core.i18n import _, ngettext  # noqa: E402
 from ..core.network_info import get_ipv4_interface_networks  # noqa: E402
 from ..core.scanner import HostFound, ScanProgress, SubnetScanner  # noqa: E402
 from ..core.adb_client import AdbTcpClient  # noqa: E402
@@ -31,7 +32,7 @@ from ..core.atv_remote import REMOTE_PORT, is_port_open, probe_device_model  # n
 ADB_PORT = 5555
 
 PROTOCOL_PORTS = {"adb": ADB_PORT, "remote": REMOTE_PORT}
-PROTOCOL_NAMES = {"adb": "USB debugging (ADB)", "remote": "PIN pairing"}
+PROTOCOL_NAMES = {"adb": _("USB debugging (ADB)"), "remote": _("PIN pairing")}
 
 if TYPE_CHECKING:
     from .main_window import MainWindow
@@ -52,7 +53,7 @@ class DeviceDialog(Adw.Window):
         super().__init__(
             transient_for=parent,
             modal=True,
-            title="Connect to Device",
+            title=_("Connect to Device"),
             default_width=400,
             default_height=500,
         )
@@ -72,7 +73,7 @@ class DeviceDialog(Adw.Window):
         self._pairing_ip: str | None = None
         self._pairing_timer_id: int | None = None
         self._pairing_button: Gtk.Button | Adw.SplitButton | None = None
-        self._pairing_button_label = "Connect"
+        self._pairing_button_label = _("Connect")
         self._ip_entry_button: Adw.SplitButton | None = None
 
         self._create_actions()
@@ -122,17 +123,17 @@ class DeviceDialog(Adw.Window):
         """A Connect button (automatic protocol) with a menu to pick the protocol."""
         menu = Gio.Menu()
         for protocol in ("adb", "remote"):
-            item = Gio.MenuItem.new(f"Connect with {PROTOCOL_NAMES[protocol]}", None)
+            item = Gio.MenuItem.new(_("Connect with {protocol}").format(protocol=PROTOCOL_NAMES[protocol]), None)
             item.set_action_and_target_value("dev.connect-with", GLib.Variant("(ss)", (ip, protocol)))
             menu.append_item(item)
         if ip:
             section = Gio.Menu()
-            item = Gio.MenuItem.new("Forget Device", None)
+            item = Gio.MenuItem.new(_("Forget Device"), None)
             item.set_action_and_target_value("dev.forget", GLib.Variant("s", ip))
             section.append_item(item)
             menu.append_section(None, section)
-        btn = Adw.SplitButton(label="Connect", menu_model=menu)
-        btn.set_dropdown_tooltip("Choose how to connect")
+        btn = Adw.SplitButton(label=_("Connect"), menu_model=menu)
+        btn.set_dropdown_tooltip(_("Choose how to connect"))
         btn.add_css_class("suggested-action")
         return btn
 
@@ -145,10 +146,10 @@ class DeviceDialog(Adw.Window):
             return
         other = "remote" if protocol == "adb" else "adb"
         self._current_row.set_title(GLib.markup_escape_text(ip))
-        self._current_row.set_subtitle(GLib.markup_escape_text(f"Connected with {PROTOCOL_NAMES[protocol]}"))
+        self._current_row.set_subtitle(GLib.markup_escape_text(_("Connected with {protocol}").format(protocol=PROTOCOL_NAMES[protocol])))
         self._switch_protocol = other
         if self._switch_btn is not self._pairing_button:
-            self._switch_btn.set_label(f"Switch to {PROTOCOL_NAMES[other]}")
+            self._switch_btn.set_label(_("Switch to {protocol}").format(protocol=PROTOCOL_NAMES[other]))
             self._switch_btn.set_sensitive(True)
         self._current_group.set_visible(True)
 
@@ -170,7 +171,7 @@ class DeviceDialog(Adw.Window):
     def _connect_with(self, ip: str, protocol: str, btn: Gtk.Button | Adw.SplitButton) -> None:
         """Connect with the given protocol, after checking the TV offers it."""
         if self._pairing_in_progress:
-            self._parent._toast("Already pairing with another device")
+            self._parent._toast(_("Already pairing with another device"))
             return
         btn.set_sensitive(False)
 
@@ -182,9 +183,9 @@ class DeviceDialog(Adw.Window):
             btn.set_sensitive(True)
             if not available:
                 if protocol == "adb":
-                    self._parent._toast(f"ADB isn't reachable on {ip}: enable USB debugging and network ADB (port 5555)")
+                    self._parent._toast(_("ADB isn't reachable on {ip}: enable USB debugging and network ADB (port 5555)").format(ip=ip))
                 else:
-                    self._parent._toast(f"{ip} doesn't offer PIN pairing (Android TV Remote service, port 6466)")
+                    self._parent._toast(_("{ip} doesn't offer PIN pairing (Android TV Remote service, port 6466)").format(ip=ip))
             elif protocol == "remote":
                 self._connect_remote(ip)
             else:
@@ -249,7 +250,7 @@ class DeviceDialog(Adw.Window):
         toolbar_view.add_top_bar(header)
 
         self._scan_btn = Gtk.Button.new_from_icon_name("view-refresh-symbolic")
-        self._scan_btn.set_tooltip_text("Scan for devices")
+        self._scan_btn.set_tooltip_text(_("Scan for devices"))
         self._scan_btn.connect("clicked", self._on_scan_clicked)
         header.pack_start(self._scan_btn)
 
@@ -265,10 +266,10 @@ class DeviceDialog(Adw.Window):
         toolbar_view.set_content(content)
 
         # Current connection, with a button to switch protocol
-        self._current_group = Adw.PreferencesGroup(title="Current Connection")
+        self._current_group = Adw.PreferencesGroup(title=_("Current Connection"))
         self._current_row = Adw.ActionRow()
         self._switch_protocol = "remote"
-        self._switch_btn = Gtk.Button(label="Switch")
+        self._switch_btn = Gtk.Button(label=_("Switch"))
         self._switch_btn.set_valign(Gtk.Align.CENTER)
         self._switch_btn.connect("clicked", self._on_switch_clicked)
         self._current_row.add_suffix(self._switch_btn)
@@ -278,7 +279,7 @@ class DeviceDialog(Adw.Window):
 
         # IP Entry Row
         ip_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        self._ip_entry = Gtk.Entry(placeholder_text="Device IP (e.g. 192.168.1.50)")
+        self._ip_entry = Gtk.Entry(placeholder_text=_("Device IP (e.g. 192.168.1.50)"))
         self._ip_entry.set_input_purpose(Gtk.InputPurpose.URL)
         self._ip_entry.set_hexpand(True)
         self._ip_entry.connect("activate", self._on_connect_clicked)
@@ -317,12 +318,12 @@ class DeviceDialog(Adw.Window):
         """The IP typed in the entry, or None (with a toast) if it isn't valid."""
         ip = self._ip_entry.get_text().strip()
         if not ip:
-            self._parent._toast("Enter an IP address")
+            self._parent._toast(_("Enter an IP address"))
             return None
         try:
             ipaddress.ip_address(ip)
         except ValueError:
-            self._parent._toast("Invalid IP address")
+            self._parent._toast(_("Invalid IP address"))
             return None
         return ip
 
@@ -342,7 +343,7 @@ class DeviceDialog(Adw.Window):
     def _connect_auto(self, ip: str, btn: Gtk.Button | Adw.SplitButton) -> None:
         """Pick the protocol: the preferred one whose port is open, else the ADB flow."""
         if self._pairing_in_progress:
-            self._parent._toast("Already pairing with another device")
+            self._parent._toast(_("Already pairing with another device"))
             return
         btn.set_sensitive(False)
         order = self._preferred_protocols(ip)
@@ -374,7 +375,7 @@ class DeviceDialog(Adw.Window):
         if self._scan_in_progress:
             if self._scan_cancel:
                 self._scan_cancel.set()
-                self._parent._toast("Stopping scan…")
+                self._parent._toast(_("Stopping scan…"))
             return
 
         self._set_scanning(True)
@@ -390,7 +391,7 @@ class DeviceDialog(Adw.Window):
         nets = [n.network for n in get_ipv4_interface_networks(limit_to_slash24_if_broader=True)]
         if not nets:
             self._set_scanning(False)
-            self._parent._toast("No private IPv4 networks found to scan")
+            self._parent._toast(_("No private IPv4 networks found to scan"))
             return
 
         self._scan_cancel = threading.Event()
@@ -424,7 +425,7 @@ class DeviceDialog(Adw.Window):
         self._scan_progress.set_visible(scanning)
         if scanning:
             self._scan_progress.set_fraction(0.0)
-            self._scan_progress.set_text("Scanning…")
+            self._scan_progress.set_text(_("Scanning…"))
             self._scan_btn.set_icon_name("process-stop-symbolic")
         else:
             self._scan_btn.set_icon_name("view-refresh-symbolic")
@@ -434,7 +435,7 @@ class DeviceDialog(Adw.Window):
             return
         frac = 0.0 if total <= 0 else min(1.0, scanned / total)
         self._scan_progress.set_fraction(frac)
-        self._scan_progress.set_text(f"Scanning {scanned}/{total}")
+        self._scan_progress.set_text(_("Scanning {scanned}/{total}").format(scanned=scanned, total=total))
 
     def _on_scan_found_ui(self, ip: str, save: bool = True, model: str | None = None, version: str | None = None, device_name: str | None = None, port: int = ADB_PORT) -> None:
         ports = self._device_ports.setdefault(ip, set())
@@ -466,7 +467,7 @@ class DeviceDialog(Adw.Window):
 
         # Create row with device info
         title = device_name or model or ip
-        subtitle = self._describe(ip, version) if title != ip else ("ADB" if port == ADB_PORT else "PIN pairing")
+        subtitle = self._describe(ip, version) if title != ip else ("ADB" if port == ADB_PORT else _("PIN pairing"))
 
         row = Adw.ActionRow(
             title=GLib.markup_escape_text(title),
@@ -579,16 +580,16 @@ class DeviceDialog(Adw.Window):
     def _start_pairing_check(self, ip: str, btn: Gtk.Button | Adw.SplitButton) -> None:
         """Start the pairing check flow for the given IP."""
         if self._pairing_in_progress:
-            self._parent._toast("Already pairing with another device")
+            self._parent._toast(_("Already pairing with another device"))
             return
 
         self._pairing_in_progress = True
         self._pairing_ip = ip
         self._pairing_button = btn
-        self._pairing_button_label = btn.get_label() or "Connect"
+        self._pairing_button_label = btn.get_label() or _("Connect")
 
         # Change button to "Pairing" state
-        btn.set_label("Pairing")
+        btn.set_label(_("Pairing"))
         btn.set_sensitive(False)
         btn.remove_css_class("suggested-action")
         btn.add_css_class("accent")
@@ -657,7 +658,7 @@ class DeviceDialog(Adw.Window):
             self._pairing_timer_id = None
 
         # Update button to "Paired" state
-        self._pairing_button.set_label("Paired")
+        self._pairing_button.set_label(_("Paired"))
         self._pairing_button.remove_css_class("accent")
         self._pairing_button.add_css_class("success")
 
@@ -709,9 +710,12 @@ class DeviceDialog(Adw.Window):
         self._scan_cancel = None
         self._scan_thread = None
         if cancelled:
-            self._parent._toast("Scan stopped")
+            self._parent._toast(_("Scan stopped"))
         else:
-            self._parent._toast(f"Scan finished ({len(self._found_ips)} found)")
+            count = len(self._found_ips)
+            self._parent._toast(ngettext(
+                "Scan finished ({count} device found)", "Scan finished ({count} devices found)", count
+            ).format(count=count))
 
 
 

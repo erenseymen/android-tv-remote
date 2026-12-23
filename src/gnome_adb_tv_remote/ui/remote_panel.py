@@ -16,6 +16,7 @@ gi.require_version("Adw", "1")
 
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
+from ..core.i18n import _  # noqa: E402
 from ..core.adb_client import DeviceInfo  # noqa: E402
 from .ui_utils import create_icon, flash_button  # noqa: E402
 
@@ -184,7 +185,7 @@ class RemotePanel(Gtk.Box):
         css_provider.load_from_data(BUTTON_CSS.encode())
         self.get_style_context().add_provider(css_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
-        self._title = Adw.WindowTitle(title="Remote", subtitle="Connect to a device to enable controls")
+        self._title = Adw.WindowTitle(title=_("Remote"), subtitle=_("Connect to a device to enable controls"))
         self.append(self._title)
 
         # Connection status indicator
@@ -256,30 +257,30 @@ class RemotePanel(Gtk.Box):
         self._on_long_press = None  # Callback for long-press events
 
         # D-pad (rows 0-2) - these support hold-to-repeat for fast seeking
-        self._add_key_button_with_repeat("Up", "KEYCODE_DPAD_UP", 1, 0, icon_name="keyboard_arrow_up-symbolic.svg")
-        self._add_key_button_with_repeat("Left", "KEYCODE_DPAD_LEFT", 0, 1, icon_name="keyboard_arrow_left-symbolic.svg")
-        self._add_key_button_with_long_press("Enter", "KEYCODE_DPAD_CENTER", 1, 1, icon_name="fiber_manual_record-symbolic.svg")
-        self._add_key_button_with_repeat("Right", "KEYCODE_DPAD_RIGHT", 2, 1, icon_name="keyboard_arrow_right-symbolic.svg")
-        self._add_key_button_with_repeat("Down", "KEYCODE_DPAD_DOWN", 1, 2, icon_name="keyboard_arrow_down-symbolic.svg")
+        self._add_key_button_with_repeat(_("Up"), "KEYCODE_DPAD_UP", 1, 0, icon_name="keyboard_arrow_up-symbolic.svg")
+        self._add_key_button_with_repeat(_("Left"), "KEYCODE_DPAD_LEFT", 0, 1, icon_name="keyboard_arrow_left-symbolic.svg")
+        self._add_key_button_with_long_press(_("Enter"), "KEYCODE_DPAD_CENTER", 1, 1, icon_name="fiber_manual_record-symbolic.svg")
+        self._add_key_button_with_repeat(_("Right"), "KEYCODE_DPAD_RIGHT", 2, 1, icon_name="keyboard_arrow_right-symbolic.svg")
+        self._add_key_button_with_repeat(_("Down"), "KEYCODE_DPAD_DOWN", 1, 2, icon_name="keyboard_arrow_down-symbolic.svg")
 
         # Row 3: Back, Home, Apps - all support long-press
-        self._add_key_button_with_long_press("Back", "KEYCODE_BACK", 0, 3, icon_name="edit-undo-symbolic")
-        self._add_key_button_with_long_press("Home", "KEYCODE_HOME", 1, 3, icon_name="user-home-symbolic")
-        self._add_key_button_with_long_press("Apps", "KEYCODE_ALL_APPS", 2, 3, icon_name="view-app-grid-symbolic")
+        self._add_key_button_with_long_press(_("Back"), "KEYCODE_BACK", 0, 3, icon_name="edit-undo-symbolic")
+        self._add_key_button_with_long_press(_("Home"), "KEYCODE_HOME", 1, 3, icon_name="user-home-symbolic")
+        self._add_key_button_with_long_press(_("Apps"), "KEYCODE_ALL_APPS", 2, 3, icon_name="view-app-grid-symbolic")
 
         # Row 4: Find, Assistant, Menu - all support long-press
         self._add_search_button(0, 4, icon_name="system-search-symbolic")
-        self._add_key_button_with_long_press("Assistant", "KEYCODE_ASSIST", 1, 4, icon_name="audio-input-microphone-symbolic")
-        self._add_key_button_with_long_press("Menu", "KEYCODE_MENU", 2, 4, icon_name="view-list-symbolic")
+        self._add_key_button_with_long_press(_("Assistant"), "KEYCODE_ASSIST", 1, 4, icon_name="audio-input-microphone-symbolic")
+        self._add_key_button_with_long_press(_("Menu"), "KEYCODE_MENU", 2, 4, icon_name="view-list-symbolic")
 
         # Row 5: Subtitles, Input, Notifications - all support long-press
-        self._add_key_button_with_long_press("Subtitles", "KEYCODE_CAPTIONS", 0, 5, icon_name="media-view-subtitles-symbolic")
-        self._add_key_button_with_long_press("Input", "KEYCODE_TV_INPUT", 1, 5, icon_name="video-display-symbolic")
+        self._add_key_button_with_long_press(_("Subtitles"), "KEYCODE_CAPTIONS", 0, 5, icon_name="media-view-subtitles-symbolic")
+        self._add_key_button_with_long_press(_("Input"), "KEYCODE_TV_INPUT", 1, 5, icon_name="video-display-symbolic")
         self._setup_input_context_menu()
         self._add_notifications_button(2, 5, icon_name="preferences-system-notifications-symbolic")
 
         # Keyboard input area - keystrokes are sent directly to Android TV
-        self._keyboard_entry = Gtk.Entry(placeholder_text="Focus keyboard for text input")
+        self._keyboard_entry = Gtk.Entry(placeholder_text=_("Focus keyboard for text input"))
         self._keyboard_entry.set_hexpand(True)
         self._keyboard_entry.set_editable(False)  # Read-only, but text is displayed and copyable
         self._keyboard_focused = False
@@ -318,10 +319,10 @@ class RemotePanel(Gtk.Box):
         
         # Human-readable names for tooltip
         direction_names = {
-            "KEYCODE_DPAD_UP": "Up",
-            "KEYCODE_DPAD_DOWN": "Down",
-            "KEYCODE_DPAD_LEFT": "Left",
-            "KEYCODE_DPAD_RIGHT": "Right",
+            "KEYCODE_DPAD_UP": _("Up"),
+            "KEYCODE_DPAD_DOWN": _("Down"),
+            "KEYCODE_DPAD_LEFT": _("Left"),
+            "KEYCODE_DPAD_RIGHT": _("Right"),
         }
 
         # Updated mapping for tooltip lookup including media keys
@@ -358,7 +359,7 @@ class RemotePanel(Gtk.Box):
                 shortcut_text = get_action_tooltip("dpad-center", settings)
                 
                 if shortcut_text:
-                    btn.set_tooltip_text(f"OK/Select: {shortcut_text}")
+                    btn.set_tooltip_text(_("OK/Select") + f": {shortcut_text}")
                     self._cached_shortcuts["dpad-center"] = shortcut_text
                 
                 if keycode in self._keycode_shortcut_labels:
@@ -374,16 +375,16 @@ class RemotePanel(Gtk.Box):
                     
                     # Get action name for tooltip prefix
                     action_names = {
-                        "back": "Back",
-                        "home": "Home",
-                        "menu": "Menu",
-                        "apps": "Apps",
-                        "assistant": "Assistant",
-                        "captions": "Subtitles",
-                        "tv-input": "Input",
-                        "previous": "Prev",
-                        "play-pause": "Play/Pause",
-                        "next": "Next",
+                        "back": _("Back"),
+                        "home": _("Home"),
+                        "menu": _("Menu"),
+                        "apps": _("Apps"),
+                        "assistant": _("Assistant"),
+                        "captions": _("Subtitles"),
+                        "tv-input": _("Input"),
+                        "previous": _("Prev"),
+                        "play-pause": _("Play/Pause"),
+                        "next": _("Next"),
                     }
                     action_name = action_names.get(action, action.replace("-", " ").title())
                     btn.set_tooltip_text(f"{action_name}: {shortcut_text}")
@@ -398,14 +399,14 @@ class RemotePanel(Gtk.Box):
             self._cached_shortcuts["focus-keyboard"] = focus_tooltip
             self._focus_keyboard_shortcut_text = focus_tooltip
             if not self._keyboard_focused:
-                self._keyboard_entry.set_placeholder_text(f"Press {focus_tooltip} to focus keyboard")
+                self._keyboard_entry.set_placeholder_text(_("Press {keys} to focus keyboard").format(keys=focus_tooltip))
         
         # Update search button tooltip
         if self._search_button:
             search_tooltip = get_action_tooltip("search", settings)
             if search_tooltip:
                 self._cached_shortcuts["search"] = search_tooltip
-                self._search_button.set_tooltip_text(f"Find (YouTube): {search_tooltip}")
+                self._search_button.set_tooltip_text(_("Find (YouTube)") + f": {search_tooltip}")
             if self._search_shortcut_label:
                 self._search_shortcut_label.set_visible(False)
         
@@ -414,7 +415,7 @@ class RemotePanel(Gtk.Box):
             notif_tooltip = get_action_tooltip("notifications", settings)
             if notif_tooltip:
                 self._cached_shortcuts["notifications"] = notif_tooltip
-                self._notifications_button.set_tooltip_text(f"Notifications: {notif_tooltip}")
+                self._notifications_button.set_tooltip_text(_("Notifications") + f": {notif_tooltip}")
             if self._notifications_shortcut_label:
                 self._notifications_shortcut_label.set_visible(False)
         
@@ -423,9 +424,9 @@ class RemotePanel(Gtk.Box):
             mute_shortcut = get_action_tooltip("volume-mute", settings)
             if mute_shortcut:
                 self._cached_shortcuts["volume-mute"] = mute_shortcut
-                self._mute_button.set_tooltip_text(f"Mute: {mute_shortcut}")
+                self._mute_button.set_tooltip_text(_("Mute") + f": {mute_shortcut}")
             else:
-                self._mute_button.set_tooltip_text("Mute")
+                self._mute_button.set_tooltip_text(_("Mute"))
 
         self._refresh_input_tooltip()
         
@@ -433,18 +434,18 @@ class RemotePanel(Gtk.Box):
         if self._volume_slider:
             vol_up_shortcut = get_action_tooltip("volume-up", settings)
             vol_down_shortcut = get_action_tooltip("volume-down", settings)
-            tooltip_parts = ["Volume"]
+            tooltip_parts = [_("Volume")]
             if vol_up_shortcut:
                 self._cached_shortcuts["volume-up"] = vol_up_shortcut
-                tooltip_parts.append(f"Up: {vol_up_shortcut}")
+                tooltip_parts.append(_("Up: {keys}").format(keys=vol_up_shortcut))
             if vol_down_shortcut:
                 self._cached_shortcuts["volume-down"] = vol_down_shortcut
-                tooltip_parts.append(f"Down: {vol_down_shortcut}")
+                tooltip_parts.append(_("Down: {keys}").format(keys=vol_down_shortcut))
             
             if len(tooltip_parts) > 1:
                 self._volume_slider.set_tooltip_text("\n".join(tooltip_parts))
             else:
-                self._volume_slider.set_tooltip_text("Volume")
+                self._volume_slider.set_tooltip_text(_("Volume"))
 
 
     def set_connection_status(self, status: str | None) -> None:
@@ -466,28 +467,28 @@ class RemotePanel(Gtk.Box):
             name = f"{info.manufacturer} {info.model}".strip() or "Android TV"
             self._title.set_title(GLib.markup_escape_text(name))
             if info.version:
-                subtitle = f"Connected to {ip} (Android {info.version})"
+                subtitle = _("Connected to {ip} (Android {version})").format(ip=ip, version=info.version)
             else:
-                subtitle = f"Connected to {ip}"
+                subtitle = _("Connected to {ip}").format(ip=ip)
             if protocol == "adb":
-                subtitle += " via ADB"
+                subtitle = _("{connected} via ADB").format(connected=subtitle)
             elif protocol == "remote":
-                subtitle += " via PIN pairing"
+                subtitle = _("{connected} via PIN pairing").format(connected=subtitle)
             self._title.set_subtitle(GLib.markup_escape_text(subtitle))
         else:
-            self._title.set_title("Remote")
-            self._title.set_subtitle("Connect to a device to enable controls")
+            self._title.set_title(_("Remote"))
+            self._title.set_subtitle(_("Connect to a device to enable controls"))
 
 
     def _on_keyboard_focus_enter(self, *_args) -> None:
         """Called when keyboard input area gains focus."""
         self._keyboard_focused = True
-        self._keyboard_entry.set_placeholder_text("Type or Ctrl+V to paste (Esc to exit)")
+        self._keyboard_entry.set_placeholder_text(_("Type or Ctrl+V to paste (Esc to exit)"))
 
     def _on_keyboard_focus_leave(self, *_args) -> None:
         """Called when keyboard input area loses focus."""
         self._keyboard_focused = False
-        self._keyboard_entry.set_placeholder_text(f"Press {self._focus_keyboard_shortcut_text} to focus keyboard")
+        self._keyboard_entry.set_placeholder_text(_("Press {keys} to focus keyboard").format(keys=self._focus_keyboard_shortcut_text))
         # Clear the displayed text when leaving focus
         self._keyboard_entry.set_text("")
 
@@ -839,7 +840,7 @@ class RemotePanel(Gtk.Box):
         btn.add_css_class("remote-button")
         btn.set_hexpand(True)
         btn.set_vexpand(True)
-        btn.set_tooltip_text("Find (YouTube)")
+        btn.set_tooltip_text(_("Find (YouTube)"))
         btn.connect("clicked", lambda *_: self._on_text and self._on_text("s"))
         
         # Create vertical box for label and shortcut
@@ -852,7 +853,7 @@ class RemotePanel(Gtk.Box):
             image = create_icon(icon_name)
             box.append(image)
         else:
-            main_label = Gtk.Label(label="Find (YouTube)")
+            main_label = Gtk.Label(label=_("Find (YouTube)"))
             box.append(main_label)
         
         # Shortcut label (bold, same as Enter button)
@@ -884,7 +885,7 @@ class RemotePanel(Gtk.Box):
         btn.add_css_class("remote-button")
         btn.set_hexpand(True)
         btn.set_vexpand(True)
-        btn.set_tooltip_text("Notifications")
+        btn.set_tooltip_text(_("Notifications"))
         btn.connect("clicked", lambda *_: self._on_notifications and self._on_notifications())
         
         # Create vertical box for icon and shortcut
@@ -965,17 +966,17 @@ class RemotePanel(Gtk.Box):
         controls_row.set_hexpand(True)
         
         # Left side: Prev, Play/Pause, Next buttons
-        prev_btn = self._create_media_button("Prev", "KEYCODE_MEDIA_PREVIOUS", "media-skip-backward-symbolic")
+        prev_btn = self._create_media_button(_("Prev"), "KEYCODE_MEDIA_PREVIOUS", "media-skip-backward-symbolic")
         controls_row.append(prev_btn)
         
         # Play/Pause button - starts with play icon, will be updated based on playback status
-        play_btn = self._create_media_button("Play/Pause", "KEYCODE_MEDIA_PLAY_PAUSE", "media-playback-start-symbolic")
+        play_btn = self._create_media_button(_("Play/Pause"), "KEYCODE_MEDIA_PLAY_PAUSE", "media-playback-start-symbolic")
         self._play_pause_button = play_btn
         # Store reference to the icon for dynamic updates
         self._play_pause_icon = play_btn.get_child()
         controls_row.append(play_btn)
         
-        next_btn = self._create_media_button("Next", "KEYCODE_MEDIA_NEXT", "media-skip-forward-symbolic")
+        next_btn = self._create_media_button(_("Next"), "KEYCODE_MEDIA_NEXT", "media-skip-forward-symbolic")
         controls_row.append(next_btn)
         
         # Center: Volume slider
@@ -985,7 +986,7 @@ class RemotePanel(Gtk.Box):
         slider.set_sensitive(False)  # Disable until real volume is fetched
         slider.set_hexpand(True)
         slider.set_draw_value(False)
-        slider.set_tooltip_text("Volume")
+        slider.set_tooltip_text(_("Volume"))
         slider.connect("value-changed", self._on_slider_changed)
         
         # Add click gesture to allow clicking directly on the slider track
@@ -999,7 +1000,7 @@ class RemotePanel(Gtk.Box):
         # Right side: Mute button
         mute_btn = Gtk.Button()
         mute_btn.add_css_class("volume-mute-button")
-        mute_btn.set_tooltip_text("Mute")
+        mute_btn.set_tooltip_text(_("Mute"))
         mute_btn.connect("clicked", self._on_mute_clicked)
         
         mute_icon = Gtk.Image.new_from_icon_name("audio-volume-high-symbolic")
@@ -1225,8 +1226,8 @@ class RemotePanel(Gtk.Box):
         self._input_actions = group
 
         menu = Gio.Menu()
-        menu.append("Choose Input Device…", "input.change")
-        menu.append("Use Connected Device", "input.use-connected")
+        menu.append(_("Choose Input Device…"), "input.change")
+        menu.append(_("Use Connected Device"), "input.use-connected")
         popover = Gtk.PopoverMenu.new_from_model(menu)
         popover.set_parent(btn)
         popover.set_has_arrow(True)
@@ -1254,13 +1255,13 @@ class RemotePanel(Gtk.Box):
             if self._input_target_status:
                 text += f" ({self._input_target_status})"
         elif self._input_dimmed:
-            text = "Input (this device has no TV inputs)"
+            text = _("Input (this device has no TV inputs)")
         else:
-            text = "Input"
+            text = _("Input")
         shortcut = self._cached_shortcuts.get("tv-input")
         if shortcut:
             text += f": {shortcut}"
-        text += "\nRight-click to choose the device"
+        text += "\n" + _("Right-click to choose the device")
         btn.set_tooltip_text(text)
 
     def update_now_playing(

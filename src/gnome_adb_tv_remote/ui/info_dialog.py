@@ -16,6 +16,7 @@ gi.require_version("Gdk", "4.0")
 
 from gi.repository import Adw, Gdk, Gtk  # noqa: E402
 
+from ..core.i18n import _  # noqa: E402
 from .. import __version__  # noqa: E402
 
 
@@ -26,7 +27,7 @@ class InfoDialog(Adw.Window):
         super().__init__(
             transient_for=parent,
             modal=True,
-            title="How to Setup",
+            title=_("How to Setup"),
             default_width=450,
             default_height=550,
         )
@@ -71,7 +72,7 @@ class InfoDialog(Adw.Window):
         header = Adw.HeaderBar()
         toolbar_view.add_top_bar(header)
 
-        about_btn = Gtk.Button(label="About")
+        about_btn = Gtk.Button(label=_("About"))
         about_btn.connect("clicked", self._on_about_clicked)
         header.pack_end(about_btn)
 
@@ -84,13 +85,13 @@ class InfoDialog(Adw.Window):
 
         # Quick setup: PIN pairing (no developer options needed)
         pin_group = Adw.PreferencesGroup(
-            title="Quick Setup (PIN Pairing)",
-            description="Works with most Android TV and Google TV devices without developer options."
+            title=_("Quick Setup (PIN Pairing)"),
+            description=_("Works with most Android TV and Google TV devices without developer options.")
         )
         pin_steps = [
-            ("1. Same Network", "Make sure your TV and this computer are on the same network."),
-            ("2. Connect", "Open 'Manage devices', scan the network and click Connect on your TV."),
-            ("3. Enter the Code", "Type the 6-character code shown on the TV screen. Pairing is only needed once."),
+            (_("1. Same Network"), _("Make sure your TV and this computer are on the same network.")),
+            (_("2. Connect"), _("Open 'Manage devices', scan the network and click Connect on your TV.")),
+            (_("3. Enter the Code"), _("Type the 6-character code shown on the TV screen. Pairing is only needed once.")),
         ]
         for step_title, step_desc in pin_steps:
             row = Adw.ActionRow(title=step_title, subtitle=step_desc)
@@ -100,15 +101,15 @@ class InfoDialog(Adw.Window):
 
         # Advanced setup: ADB (more features)
         instructions_group = Adw.PreferencesGroup(
-            title="Advanced Setup (ADB)",
-            description="PIN pairing is enough for remote control. ADB adds now-playing info, device details and low-latency input via scrcpy. Used automatically when port 5555 is open. Switch between ADB and PIN pairing any time in 'Manage devices'."
+            title=_("Advanced Setup (ADB)"),
+            description=_("PIN pairing is enough for remote control. ADB adds now-playing info, device details and low-latency input via scrcpy. Used automatically when port 5555 is open. Switch between ADB and PIN pairing any time in 'Manage devices'.")
         )
         
         setup_steps = [
-            ("1. Enable Developer Options", "Go to Settings > Device Preferences > About. Find 'Build' and click it 7 times until developer mode is enabled."),
-            ("2. Enable ADB Debugging", "Go to Settings > Device Preferences > Developer Options. Enable 'USB debugging' or 'Wireless debugging'."),
-            ("3. Enable Network Port", "Ensure the TV is listening on port 5555. Some devices may require connecting via USB first and running 'adb tcpip 5555'."),
-            ("4. Authorize Connection", "When you try to connect from this app, look at your TV screen and 'Always allow' the connection request.")
+            (_("1. Enable Developer Options"), _("Go to Settings > Device Preferences > About. Find 'Build' and click it 7 times until developer mode is enabled.")),
+            (_("2. Enable ADB Debugging"), _("Go to Settings > Device Preferences > Developer Options. Enable 'USB debugging' or 'Wireless debugging'.")),
+            (_("3. Enable Network Port"), _("Ensure the TV is listening on port 5555. Some devices may require connecting via USB first and running 'adb tcpip 5555'.")),
+            (_("4. Authorize Connection"), _("When you try to connect from this app, look at your TV screen and 'Always allow' the connection request."))
         ]
 
         for step_title, step_desc in setup_steps:
@@ -124,7 +125,7 @@ class InfoDialog(Adw.Window):
         link_box.set_vexpand(True)
         
         github_label = Gtk.Label(
-            label="For more information, source code, and updates, visit the project page on GitHub:",
+            label=_("For more information, source code, and updates, visit the project page on GitHub:"),
             wrap=True,
             justify=Gtk.Justification.CENTER
         )

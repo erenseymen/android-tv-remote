@@ -13,6 +13,7 @@ import shlex
 import socket
 from dataclasses import dataclass, replace
 
+from .i18n import _
 from .keystore import ensure_adb_keys_exist
 
 
@@ -287,14 +288,14 @@ class AdbTcpClient:
         try:
             dev.connect(rsa_keys=[signer], auth_timeout_s=1.0)
         except DeviceAuthError as e:
-            raise AdbAuthRequiredError("Authorize this computer on the TV, then retry.") from e
+            raise AdbAuthRequiredError(_("Authorize this computer on the TV, then retry.")) from e
         except (AdbTimeoutError, AdbConnectionError) as e:
-            raise AdbConnectError(str(e) or "ADB connection failed") from e
+            raise AdbConnectError(str(e) or _("ADB connection failed")) from e
         except Exception as e:
             msg = str(e)
             if "unauthorized" in msg.lower() or "auth" in msg.lower():
-                raise AdbAuthRequiredError("Authorize this computer on the TV, then retry.") from e
-            raise AdbConnectError(msg or "ADB connection failed") from e
+                raise AdbAuthRequiredError(_("Authorize this computer on the TV, then retry.")) from e
+            raise AdbConnectError(msg or _("ADB connection failed")) from e
 
         # Devices announce a max payload of up to 1 MB, and adb_shell then sends
         # file pushes in WRTE packets that large. Some TVs never acknowledge

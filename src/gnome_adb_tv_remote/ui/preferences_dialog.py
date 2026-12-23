@@ -19,6 +19,8 @@ gi.require_version("Adw", "1")
 
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
+from ..core.i18n import N_, _  # noqa: E402
+
 
 # Default keyboard shortcuts mapping: action -> list of Gdk key names
 DEFAULT_SHORTCUTS: dict[str, list[str]] = {
@@ -97,52 +99,52 @@ ACTION_TO_KEYCODE: dict[str, str] = {
     "blue": "KEYCODE_PROG_BLUE",
 }
 
-# Human-readable action names
+# Human-readable action names; translate them with _() when shown
 ACTION_LABELS: dict[str, str] = {
-    "dpad-up": "Up",
-    "dpad-down": "Down",
-    "dpad-left": "Left",
-    "dpad-right": "Right",
-    "dpad-center": "OK/Select",
-    "back": "Back",
-    "home": "Home",
-    "menu": "Menu",
-    "volume-up": "Volume Up",
-    "volume-down": "Volume Down",
-    "volume-mute": "Mute",
-    "power": "Power",
-    "play-pause": "Play/Pause",
-    "previous": "Previous",
-    "next": "Next",
-    "apps": "Apps",
-    "assistant": "Google Assistant",
-    "captions": "Captions/Subtitles",
-    "tv-input": "Input",
-    "focus-keyboard": "Focus Keyboard",
-    "search": "Find (YouTube)",
-    "notifications": "Notifications",
-    "rewind": "Rewind",
-    "fast-forward": "Fast Forward",
-    "stop": "Stop",
-    "channel-up": "Channel Up",
-    "channel-down": "Channel Down",
-    "guide": "TV Guide",
-    "info": "Info",
-    "settings": "Settings",
-    "red": "Red",
-    "green": "Green",
-    "yellow": "Yellow",
-    "blue": "Blue",
+    "dpad-up": N_("Up"),
+    "dpad-down": N_("Down"),
+    "dpad-left": N_("Left"),
+    "dpad-right": N_("Right"),
+    "dpad-center": N_("OK/Select"),
+    "back": N_("Back"),
+    "home": N_("Home"),
+    "menu": N_("Menu"),
+    "volume-up": N_("Volume Up"),
+    "volume-down": N_("Volume Down"),
+    "volume-mute": N_("Mute"),
+    "power": N_("Power"),
+    "play-pause": N_("Play/Pause"),
+    "previous": N_("Previous"),
+    "next": N_("Next"),
+    "apps": N_("Apps"),
+    "assistant": N_("Google Assistant"),
+    "captions": N_("Captions/Subtitles"),
+    "tv-input": N_("Input"),
+    "focus-keyboard": N_("Focus Keyboard"),
+    "search": N_("Find (YouTube)"),
+    "notifications": N_("Notifications"),
+    "rewind": N_("Rewind"),
+    "fast-forward": N_("Fast Forward"),
+    "stop": N_("Stop"),
+    "channel-up": N_("Channel Up"),
+    "channel-down": N_("Channel Down"),
+    "guide": N_("TV Guide"),
+    "info": N_("Info"),
+    "settings": N_("Settings"),
+    "red": N_("Red"),
+    "green": N_("Green"),
+    "yellow": N_("Yellow"),
+    "blue": N_("Blue"),
 }
 
 ACTION_CATEGORIES: dict[str, list[str]] = {
-    "Navigation": ["dpad-up", "dpad-down", "dpad-left", "dpad-right", "dpad-center"],
-    "System": ["back", "home", "menu", "apps", "assistant"],
-    "Volume": ["volume-up", "volume-down", "volume-mute"],
-    "Media": ["play-pause", "previous", "next"],
-    "TV Controls": ["power", "captions", "tv-input", "notifications"],
-    "Other": ["focus-keyboard", "search"],
-    "More Keys": [
+    N_("Navigation"): ["dpad-up", "dpad-down", "dpad-left", "dpad-right", "dpad-center"],
+    N_("System"): ["back", "home", "menu", "apps", "assistant"],
+    N_("Volume"): ["volume-up", "volume-down", "volume-mute"],
+    N_("Media"): ["play-pause", "previous", "next"],
+    N_("TV Controls"): ["power", "captions", "tv-input", "notifications"],
+    N_("Other"): ["focus-keyboard", "search"],
+    N_("More Keys"): [
         "rewind", "fast-forward", "stop", "channel-up", "channel-down",
         "guide", "info", "settings", "red", "green", "yellow", "blue",
     ],
@@ -245,10 +247,10 @@ class ShortcutButton(Gtk.Button):
 
     def _update_label(self) -> None:
         if self._listening:
-            self.set_label("Press a key…")
+            self.set_label(_("Press a key…"))
             self.add_css_class("suggested-action")
         else:
-            self.set_label(format_shortcuts(self._action, self._key_names) or "Not set")
+            self.set_label(format_shortcuts(self._action, self._key_names) or _("Not set"))
             self.remove_css_class("suggested-action")
 
     def _on_clicked(self, *_args) -> None:
@@ -309,7 +311,7 @@ class PreferencesDialog(Adw.Dialog):
         self._shortcut_buttons: dict[str, ShortcutButton] = {}
         self._shortcuts = self._load_shortcuts()
 
-        self.set_title("Preferences")
+        self.set_title(_("Preferences"))
         self.set_content_width(450)
         self.set_content_height(600)
 
@@ -336,9 +338,9 @@ class PreferencesDialog(Adw.Dialog):
         tv_ip = self._settings.get_string("tv-ip").strip()
         name = f"{self._settings.get_string('tv-device-name')} {self._settings.get_string('tv-device-model')}".strip()
         if tv_ip:
-            self._input_row.set_subtitle(GLib.markup_escape_text(name or "TV"))
+            self._input_row.set_subtitle(GLib.markup_escape_text(name or _("TV")))
         else:
-            self._input_row.set_subtitle("The connected device")
+            self._input_row.set_subtitle(_("The connected device"))
         self._input_clear_btn.set_visible(bool(tv_ip))
 
     def _on_choose_input_device(self, *_args) -> None:
@@ -362,7 +364,7 @@ class PreferencesDialog(Adw.Dialog):
         toolbar_view.add_top_bar(header)
 
         # Reset button
-        reset_btn = Gtk.Button(label="Reset Shortcuts")
+        reset_btn = Gtk.Button(label=_("Reset Shortcuts"))
         reset_btn.add_css_class("destructive-action")
         reset_btn.connect("clicked", self._on_reset_all)
         header.pack_end(reset_btn)
@@ -380,29 +382,29 @@ class PreferencesDialog(Adw.Dialog):
         content.set_margin_end(12)
         scrolled.set_child(content)
 
-        connection_group = Adw.PreferencesGroup(title="Connection")
+        connection_group = Adw.PreferencesGroup(title=_("Connection"))
         content.append(connection_group)
         reconnect_row = Adw.SwitchRow(
-            title="Reconnect Automatically",
-            subtitle="Try a few times when the connection to the device drops",
+            title=_("Reconnect Automatically"),
+            subtitle=_("Try a few times when the connection to the device drops"),
         )
         self._settings.bind("auto-reconnect", reconnect_row, "active", Gio.SettingsBindFlags.DEFAULT)
         connection_group.add(reconnect_row)
 
         # Input button routing: which device receives the Input button
         tv_group = Adw.PreferencesGroup(
-            title="Input Button",
-            description="For streaming boxes without TV inputs: send the Input button to your TV instead.",
+            title=_("Input Button"),
+            description=_("For streaming boxes without TV inputs: send the Input button to your TV instead."),
         )
         content.append(tv_group)
 
-        self._input_row = Adw.ActionRow(title="Controls")
-        change_btn = Gtk.Button(label="Choose…", valign=Gtk.Align.CENTER)
+        self._input_row = Adw.ActionRow(title=_("Controls"))
+        change_btn = Gtk.Button(label=_("Choose…"), valign=Gtk.Align.CENTER)
         change_btn.connect("clicked", self._on_choose_input_device)
         self._input_clear_btn = Gtk.Button(
             icon_name="edit-clear-symbolic",
             valign=Gtk.Align.CENTER,
-            tooltip_text="Use the connected device",
+            tooltip_text=_("Use the connected device"),
         )
         self._input_clear_btn.add_css_class("flat")
         self._input_clear_btn.connect("clicked", self._on_clear_input_device)
@@ -414,8 +416,8 @@ class PreferencesDialog(Adw.Dialog):
             self._settings.connect(f"changed::{key}", lambda *_: self._update_input_row())
 
         info_label = Gtk.Label(
-            label="Click a shortcut and press a key to replace it, or click + to add another key. "
-                  "Press Escape to cancel.",
+            label=_("Click a shortcut and press a key to replace it, or click + to add another key. "
+                  "Press Escape to cancel."),
             wrap=True,
             xalign=0,
         )
@@ -424,11 +426,11 @@ class PreferencesDialog(Adw.Dialog):
 
         # Create preference groups for each category
         for category, actions in ACTION_CATEGORIES.items():
-            group = Adw.PreferencesGroup(title=GLib.markup_escape_text(category))
+            group = Adw.PreferencesGroup(title=GLib.markup_escape_text(_(category)))
             content.append(group)
 
             for action in actions:
-                row = Adw.ActionRow(title=GLib.markup_escape_text(ACTION_LABELS.get(action, action)))
+                row = Adw.ActionRow(title=GLib.markup_escape_text(_(ACTION_LABELS[action])))
 
                 # Shortcut button
                 btn = ShortcutButton(
@@ -441,7 +443,7 @@ class PreferencesDialog(Adw.Dialog):
                 self._shortcut_buttons[action] = btn
 
                 add_btn = Gtk.Button(icon_name="list-add-symbolic", valign=Gtk.Align.CENTER)
-                add_btn.set_tooltip_text("Add another key")
+                add_btn.set_tooltip_text(_("Add another key"))
                 add_btn.add_css_class("flat")
                 add_btn.connect("clicked", lambda *_, b=btn: b.start_listening(append=True))
                 row.add_suffix(add_btn)
@@ -449,7 +451,7 @@ class PreferencesDialog(Adw.Dialog):
                 # Reset button for individual action
                 reset_action_btn = Gtk.Button(icon_name="edit-undo-symbolic")
                 reset_action_btn.set_valign(Gtk.Align.CENTER)
-                reset_action_btn.set_tooltip_text("Reset to default")
+                reset_action_btn.set_tooltip_text(_("Reset to default"))
                 reset_action_btn.add_css_class("flat")
                 reset_action_btn.connect("clicked", self._on_reset_action, action)
                 row.add_suffix(reset_action_btn)
