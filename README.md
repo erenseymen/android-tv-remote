@@ -147,7 +147,9 @@ android-tv-remote/
 │   │   ├── link_dialog.py        # Opens a web address on the TV
 │   │   ├── tv_remote_dialog.py   # HDMI/Input switching overlay
 │   │   ├── input_device_dialog.py # Multi-device routing selector
-│   │   ├── preferences_dialog.py # Keyboard shortcut & routing settings
+│   │   ├── preferences_dialog.py # Connection & routing settings
+│   │   ├── shortcuts_page.py     # Preferences page to change the keyboard shortcuts
+│   │   ├── shortcuts.py          # Keyboard shortcut defaults, loading & saving
 │   │   ├── info_dialog.py        # Help, about and instructions
 │   │   └── ui_utils.py           # Reusable UI components & animations
 │   ├── app.py                 # Adw.Application lifecycle management

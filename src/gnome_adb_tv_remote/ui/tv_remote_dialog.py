@@ -18,9 +18,9 @@ gi.require_version("Gdk", "4.0")
 
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
-from .preferences_dialog import (  # noqa: E402
+from .shortcuts import (  # noqa: E402
     ACTION_LABELS,
-    _load_shortcuts_dict,
+    load_shortcuts,
     gdk_name_to_keyval,
     get_action_tooltip,
 )
@@ -108,7 +108,7 @@ class TvRemoteDialog(Adw.Window):
             return True
         
         # Check for Back key (Q) - closes the dialog (Input signal will be sent in _on_close_request)
-        shortcuts = _load_shortcuts_dict(self._settings)
+        shortcuts = load_shortcuts(self._settings)
         back_keys = shortcuts.get("back", [])
         for key_name in back_keys:
             keyval_back = gdk_name_to_keyval(key_name)
@@ -143,7 +143,7 @@ class TvRemoteDialog(Adw.Window):
 
     def _load_shortcuts(self) -> None:
         """Load the d-pad and volume keyboard shortcuts from settings."""
-        shortcuts = _load_shortcuts_dict(self._settings)
+        shortcuts = load_shortcuts(self._settings)
         self._key_map = {}
         for keycode, action in KEYCODE_ACTIONS.items():
             for key_name in shortcuts.get(action, []):

@@ -37,8 +37,8 @@ from ..core.atv_remote import (  # noqa: E402
     probe_device_model,
 )
 from .device_dialog import DeviceDialog  # noqa: E402
-from .preferences_dialog import (  # noqa: E402
-    PreferencesDialog,
+from .preferences_dialog import PreferencesDialog  # noqa: E402
+from .shortcuts import (  # noqa: E402
     load_shortcuts_from_settings,
     get_focus_keyboard_keys,
     get_search_keys,
@@ -253,7 +253,7 @@ class MainWindow(Adw.ApplicationWindow):
             self._remote_panel.update_tooltips(self._settings)
         # Update Power button tooltip
         if hasattr(self, "_power_button"):
-            from .preferences_dialog import get_action_tooltip
+            from .shortcuts import get_action_tooltip
             power_tooltip = get_action_tooltip("power", self._settings)
             if power_tooltip:
                 self._power_button.set_tooltip_text(_("Power: {keys}").format(keys=power_tooltip))
@@ -1318,6 +1318,9 @@ class MainWindow(Adw.ApplicationWindow):
         If the key is released before 500ms, it's a normal short press.
         If held for 500ms+, it triggers a long-press action.
         """
+        if self.get_visible_dialog():
+            return False  # the key is for the dialog, e.g. a new shortcut
+
         # Prepare lower-case keyval for fallback (handling Caps Lock)
         lower_keyval = Gdk.keyval_to_lower(keyval)
 

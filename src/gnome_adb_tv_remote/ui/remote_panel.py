@@ -307,7 +307,7 @@ class RemotePanel(Gtk.Box):
 
     def update_tooltips(self, settings: Gio.Settings) -> None:
         """Update button shortcut labels based on current keyboard shortcuts."""
-        from .preferences_dialog import get_action_tooltip
+        from .shortcuts import get_action_tooltip
 
         # Mapping from keycode to action for direction buttons
         direction_keycodes = {
