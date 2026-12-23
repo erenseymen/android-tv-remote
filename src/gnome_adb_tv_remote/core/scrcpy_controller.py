@@ -67,6 +67,9 @@ _HID_DPAD_SETUP_S = 1.5
 # Bit of each Android keycode in the D-pad's one-byte report
 _HID_DPAD_BITS = {19: 0x01, 20: 0x02, 21: 0x04, 22: 0x08, 23: 0x10}
 
+# Time the TV gets to paste a text before the next one replaces the clipboard
+_PASTE_INTERVAL_S = 0.25
+
 # Key event actions
 AKEY_EVENT_ACTION_DOWN = 0
 AKEY_EVENT_ACTION_UP = 1
@@ -300,7 +303,8 @@ class ScrcpyServerController:
         # may be dead, and a new session may already be starting.
         self._server_started = False
 
-    def _find_local_server(self) -> Optional[Path]:
+    @staticmethod
+    def find_local_server() -> Optional[Path]:
         """Find the local scrcpy-server file."""
         candidates = [
             Path("/app/share/scrcpy/scrcpy-server"),  # Flatpak
@@ -316,7 +320,7 @@ class ScrcpyServerController:
 
     def _ensure_server_on_device(self) -> None:
         """Push scrcpy-server to device if needed."""
-        local_server = self._find_local_server()
+        local_server = self.find_local_server()
         if not local_server:
             raise ScrcpyError("scrcpy-server not found locally")
 
@@ -437,7 +441,12 @@ class ScrcpyServerController:
 
     def _send_loop(self, messages: queue.Queue[bytes | None]) -> None:
         """Send queued messages one at a time until disconnected."""
+        last_paste = 0.0
         while (payload := messages.get()) is not None:
+            if payload[0] == SC_CONTROL_MSG_TYPE_SET_CLIPBOARD:
+                # The app on the TV must read the clipboard before it changes again
+                time.sleep(max(0.0, last_paste + _PASTE_INTERVAL_S - time.monotonic()))
+                last_paste = time.monotonic()
             try:
                 self._write(payload)
             except Exception as e:

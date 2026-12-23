@@ -12,6 +12,7 @@ import json
 import logging
 import threading
 import time
+from typing import Callable
 
 import gi
 
@@ -44,6 +45,8 @@ from .preferences_dialog import (  # noqa: E402
 )
 from .remote_panel import RemotePanel  # noqa: E402
 from .info_dialog import InfoDialog  # noqa: E402
+from .apps_dialog import AppsDialog  # noqa: E402
+from .link_dialog import LinkDialog  # noqa: E402
 from .tv_remote_dialog import TvRemoteDialog  # noqa: E402
 from .screenshot_dialog import ScreenshotDialog  # noqa: E402
 from .touchpad_dialog import Touchpad, TouchpadDialog  # noqa: E402
@@ -51,6 +54,8 @@ from .input_device_dialog import InputDeviceDialog  # noqa: E402
 from .pin_pairing import PinPairingFlow, remote_client_name  # noqa: E402
 from .input_support import load_input_support, save_input_support  # noqa: E402
 from ..core.mpris_service import MprisService  # noqa: E402
+from ..core.tv_apps import TvApp  # noqa: E402
+from ..core import wol  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -87,6 +92,8 @@ class MainWindow(Adw.ApplicationWindow):
         self._reconnect_protocol = ""
         self._reconnect_attempts = 0
         self._reconnect_timer: int | None = None
+        self._waking = False  # reconnecting because the user asked to wake the TV
+        self._apps: dict[str, list[TvApp]] = {}  # apps of each TV, by its IP address
         # Text of the connection status line; None when nothing is in progress
         self._status: str | None = "Starting…"
         # When a held key was last sent again (see _on_remote_keyevent)
@@ -302,9 +309,12 @@ class MainWindow(Adw.ApplicationWindow):
         header.pack_end(prefs_btn)
 
         tools_menu = Gio.Menu()
+        tools_menu.append("Open App…", "win.open-app")
+        tools_menu.append("Open Link…", "win.open-link")
         tools_menu.append("Touchpad", "win.touchpad")
         tools_menu.append("Take Screenshot", "win.screenshot")
         tools_menu.append("Full Screen", "win.fullscreen")
+        tools_menu.append("Wake TV", "win.wake")
         tools_btn = Gtk.MenuButton(icon_name="view-more-symbolic", menu_model=tools_menu)
         tools_btn.set_tooltip_text("More")
         header.pack_end(tools_btn)
@@ -589,7 +599,14 @@ class MainWindow(Adw.ApplicationWindow):
         self._screenshot_action = Gio.SimpleAction.new("screenshot", None)
         self._screenshot_action.connect("activate", self._on_screenshot)
         self.add_action(self._screenshot_action)
+        for name, handler in (("open-app", self._on_open_app), ("open-link", self._on_open_link), ("wake", self._on_wake)):
+            action = Gio.SimpleAction.new(name, None)
+            action.connect("activate", handler)
+            self.add_action(action)
         self.add_action(Gio.PropertyAction.new("fullscreen", self, "fullscreened"))
+
+    def _update_wake_action(self) -> None:
+        self.lookup_action("wake").set_enabled(not self._connected_ip and bool(self._last_device_mac()))
 
     def _update_devices_menu(self) -> None:
         """List the known TVs: those with a name or that were connected before."""
@@ -603,6 +620,7 @@ class MainWindow(Adw.ApplicationWindow):
             item = Gio.MenuItem.new((name or ip).replace("_", "__"), None)
             item.set_action_and_target_value("win.switch-device", GLib.Variant("s", ip))
             self._devices_menu.append_item(item)
+        self._update_wake_action()
 
     def _switch_device(self, ip: str) -> None:
         """Connect to another known TV, the way it was connected last time."""
@@ -657,6 +675,63 @@ class MainWindow(Adw.ApplicationWindow):
         self._touchpad.set_visible(usable)
         self._touchpad_action.set_enabled(bool(self._connected_ip) and not usable)
 
+    def _on_open_app(self, *_args) -> None:
+        adb, ip = self._adb, self._connected_ip
+        if not adb:
+            self._toast("Opening apps needs an ADB connection.")
+            return
+        AppsDialog(
+            adb,
+            self._apps.get(ip),
+            on_loaded=lambda apps: self._apps.update({ip: apps}),
+            on_chosen=lambda app: self._run_on_tv(
+                lambda: adb.launch_app(app.component), f"Could not open {app.name}"
+            ),
+        ).present(self)
+
+    def _on_open_link(self, *_args) -> None:
+        def on_open(url: str) -> None:
+            connection = self._remote_client or self._adb
+            if connection:
+                self._run_on_tv(lambda: connection.open_link(url), "The TV couldn't open the link")
+            else:
+                self._toast("Device is not connected.")
+
+        LinkDialog(on_open).present(self)
+
+    def _run_on_tv(self, command: Callable[[], None], error_text: str) -> None:
+        """Run a blocking command in the background; show error_text if it fails."""
+        def worker() -> None:
+            try:
+                command()
+            except Exception as e:
+                logger.warning(f"{error_text}: {e}")
+                GLib.idle_add(self._toast, error_text)
+
+        threading.Thread(target=worker, name="tv-command", daemon=True).start()
+
+    def _last_device_mac(self) -> str | None:
+        ip = self._settings.get_string("last-connected-ip")
+        return next((d.get("mac") for d in self._load_stored_devices() if ip and d.get("ip") == ip), None)
+
+    def _on_wake(self, *_args) -> None:
+        """Turn on the last connected TV and connect to it."""
+        ip, mac = self._settings.get_string("last-connected-ip"), self._last_device_mac()
+        if not mac:
+            return
+        if self._connect_thread:
+            self._toast("Already connecting…")
+            return
+        try:
+            wol.wake(mac, ip)
+        except (OSError, ValueError) as e:
+            logger.warning(f"Could not send the wake-up packet: {e}")
+            self._toast("Could not reach the network")
+            return
+        self._reconnect(ip, self._settings.get_string("last-connection-protocol"))
+        self._waking = True
+        self._set_status("Waking TV…")
+
     def _on_screenshot(self, *_args) -> None:
         if not self._adb:
             self._toast("Screenshots need an ADB connection.")
@@ -687,6 +762,9 @@ class MainWindow(Adw.ApplicationWindow):
         self._switch_action.set_state(GLib.Variant("s", self._connected_ip or ""))
         self._update_touchpad()
         self._screenshot_action.set_enabled(connected)
+        self.lookup_action("open-app").set_enabled(connected)
+        self.lookup_action("open-link").set_enabled(connected)
+        self._update_wake_action()
         self._update_reconnect_banner()
         if self._device_dialog:
             self._device_dialog.refresh_current_connection()
@@ -884,13 +962,16 @@ class MainWindow(Adw.ApplicationWindow):
         self._connect_thread = None
         if self._reconnect_attempts >= len(self._RECONNECT_DELAYS_S):
             logger.warning(f"Giving up reconnecting to {ip}")
+            text = f"Lost connection to {ip}"
+            if self._waking:
+                text = "The TV didn't wake up. It may not support waking over the network."
             self._cancel_reconnect()
             self._set_status(None)
-            self._toast(f"Lost connection to {ip}")
+            self._toast(text)
             return True
         delay_s = self._RECONNECT_DELAYS_S[self._reconnect_attempts]
         self._reconnect_attempts += 1
-        self._set_status("Reconnecting…")
+        self._set_status("Waking TV…" if self._waking else "Reconnecting…")
         self._schedule_reconnect(delay_s)
         return True
 
@@ -916,6 +997,7 @@ class MainWindow(Adw.ApplicationWindow):
             self._reconnect_timer = None
         self._reconnect_ip = None
         self._reconnect_attempts = 0
+        self._waking = False
 
     def _start_remote_pairing(self, ip: str) -> bool:
         """Ask the TV to show a pairing code, then prompt the user for it."""
@@ -1774,6 +1856,9 @@ class MainWindow(Adw.ApplicationWindow):
             entry["device_name"] = f"{info.manufacturer} {info.model}".strip()
         if info.version:
             entry["version"] = info.version
+        mac = wol.find_mac(ip)
+        if mac:
+            entry["mac"] = mac
 
         devices = self._load_stored_devices()
         for device in devices:

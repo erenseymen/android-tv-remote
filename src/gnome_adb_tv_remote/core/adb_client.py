@@ -369,6 +369,29 @@ class AdbTcpClient:
             raise RuntimeError(f"Unexpected screencap output: {data[:100]!r}")
         return data
 
+    def start_activity(self, arguments: str) -> None:
+        """Run ``am start`` with these shell-quoted arguments. Blocking.
+
+        Raises:
+            RuntimeError: Android refused, e.g. because no app handles the intent.
+        """
+        output = self.shell(f"am start {arguments} 2>&1").stdout
+        # Printed even on failure: "Starting: Intent {...}"; errors are on later lines
+        error = re.search(r"^(?:Error|.*Exception).*", output, re.MULTILINE)
+        if error:
+            raise RuntimeError(error.group(0))
+
+    def open_link(self, url: str) -> None:
+        """Open a web address with the TV's default app for it. Blocking."""
+        self.start_activity(f"-a android.intent.action.VIEW -d {shlex.quote(url)}")
+
+    def launch_app(self, component: str) -> None:
+        """Open an app by its "package/activity". Blocking."""
+        self.start_activity(
+            "-a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER"
+            f" -n {shlex.quote(component)}"
+        )
+
     def get_current_app(self) -> str | None:
         """Get the currently focused app's package name.
 

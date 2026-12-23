@@ -294,6 +294,7 @@ _R_IME_KEY_INJECT = 20
 _R_IME_BATCH_EDIT = 21
 _R_START = 40
 _R_SET_VOLUME_LEVEL = 50
+_R_APP_LINK_LAUNCH = 90
 
 
 class AtvRemoteClient:
@@ -616,6 +617,13 @@ class AtvRemoteClient:
                 )),
             )),
         )))
+
+    def open_link(self, url: str) -> None:
+        """Open a web address with the TV's default app for it.
+
+        The TV doesn't report whether that worked.
+        """
+        self._send(field(_R_APP_LINK_LAUNCH, message(field(1, url))))
 
     def expand_notification_panel(self) -> None:
         """Open the notification/quick settings panel.

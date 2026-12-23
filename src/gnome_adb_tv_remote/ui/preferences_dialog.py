@@ -44,6 +44,19 @@ DEFAULT_SHORTCUTS: dict[str, list[str]] = {
     "focus-keyboard": ["Tab"],
     "search": ["f"],
     "notifications": ["n"],
+    # Keys without a button in the window; they do nothing until a key is assigned
+    "rewind": [],
+    "fast-forward": [],
+    "stop": [],
+    "channel-up": [],
+    "channel-down": [],
+    "guide": [],
+    "info": [],
+    "settings": [],
+    "red": [],
+    "green": [],
+    "yellow": [],
+    "blue": [],
 }
 
 # Action to ADB keycode mapping
@@ -70,6 +83,18 @@ ACTION_TO_KEYCODE: dict[str, str] = {
     "focus-keyboard": None,  # Special action, not an ADB keycode
     "search": None,  # Special action, sends text "s" instead of keycode
     "notifications": None,  # Special action, expands notification panel
+    "rewind": "KEYCODE_MEDIA_REWIND",
+    "fast-forward": "KEYCODE_MEDIA_FAST_FORWARD",
+    "stop": "KEYCODE_MEDIA_STOP",
+    "channel-up": "KEYCODE_CHANNEL_UP",
+    "channel-down": "KEYCODE_CHANNEL_DOWN",
+    "guide": "KEYCODE_GUIDE",
+    "info": "KEYCODE_INFO",
+    "settings": "KEYCODE_SETTINGS",
+    "red": "KEYCODE_PROG_RED",
+    "green": "KEYCODE_PROG_GREEN",
+    "yellow": "KEYCODE_PROG_YELLOW",
+    "blue": "KEYCODE_PROG_BLUE",
 }
 
 # Human-readable action names
@@ -96,6 +121,18 @@ ACTION_LABELS: dict[str, str] = {
     "focus-keyboard": "Focus Keyboard",
     "search": "Find (YouTube)",
     "notifications": "Notifications",
+    "rewind": "Rewind",
+    "fast-forward": "Fast Forward",
+    "stop": "Stop",
+    "channel-up": "Channel Up",
+    "channel-down": "Channel Down",
+    "guide": "TV Guide",
+    "info": "Info",
+    "settings": "Settings",
+    "red": "Red",
+    "green": "Green",
+    "yellow": "Yellow",
+    "blue": "Blue",
 }
 
 ACTION_CATEGORIES: dict[str, list[str]] = {
@@ -105,6 +142,10 @@ ACTION_CATEGORIES: dict[str, list[str]] = {
     "Media": ["play-pause", "previous", "next"],
     "TV Controls": ["power", "captions", "tv-input", "notifications"],
     "Other": ["focus-keyboard", "search"],
+    "More Keys": [
+        "rewind", "fast-forward", "stop", "channel-up", "channel-down",
+        "guide", "info", "settings", "red", "green", "yellow", "blue",
+    ],
 }
 
 
