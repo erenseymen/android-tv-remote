@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import queue
+import re
 import secrets
 import struct
 import threading
@@ -158,6 +159,12 @@ def pack_text(text: str) -> bytes:
     return struct.pack(">BQBI", SC_CONTROL_MSG_TYPE_SET_CLIPBOARD, 0, 1, len(data)) + data
 
 
+def parse_server_version(output: str) -> str | None:
+    """The server's own version, if it refused to start because it isn't ours."""
+    match = re.search(r"The server version \(([^()\s]+)\) does not match the client", output)
+    return match.group(1) if match else None
+
+
 class ScrcpyError(Exception):
     """Base exception for scrcpy-related errors."""
 
@@ -181,7 +188,8 @@ class ScrcpyServerController:
     4. Send control messages directly over localabstract stream
     """
 
-    # Server version we're compatible with
+    # Version of the server in the Flatpak. Other packages use the system's server,
+    # which only starts when told its own version; see learn_version().
     SCRCPY_VERSION = "5.2"
     DEVICE_SERVER_PATH = "/data/local/tmp/scrcpy-server"
 
@@ -196,6 +204,7 @@ class ScrcpyServerController:
         # ADB clients/devices for isolated streams
         self._server_client: 'Optional[Any]' = None
         self._server_thread: 'Optional[threading.Thread]' = None
+        self._server_output: str | None = None  # set once the server has exited
         
         self._scrcpy_client: 'Optional[Any]' = None
         self._scrcpy_device: 'Optional[Any]' = None
@@ -232,6 +241,16 @@ class ScrcpyServerController:
         """Set a callback to be invoked when connection is lost."""
         self._on_disconnect = handler
 
+    @classmethod
+    def learn_version(cls, output: str) -> bool:
+        """Use the server's version from now on if the output says that ours is wrong."""
+        version = parse_server_version(output)
+        if not version or version == cls.SCRCPY_VERSION:
+            return False
+        logger.info(f"scrcpy-server is version {version}, not {cls.SCRCPY_VERSION}")
+        cls.SCRCPY_VERSION = version
+        return True
+
     def connect(self, timeout: float = 10.0) -> None:
         """
         Connect to scrcpy-server on the device.
@@ -244,11 +263,16 @@ class ScrcpyServerController:
                 # 1. Ensure server is on device using main adb_shell connection
                 self._ensure_server_on_device()
 
-                # 2. Start server via async nohup shell command
-                self._start_server()
-
-                # 3. Setup dedicated ADB client and localabstract connection
-                self._setup_connection()
+                # 2. Start the server, then 3. connect to its control socket
+                try:
+                    self._start_server()
+                    self._setup_connection()
+                except ScrcpyError:
+                    if not self.learn_version(self._server_output or ""):
+                        raise
+                    self._cleanup()
+                    self._start_server()
+                    self._setup_connection()
 
                 self._connected = True
                 self._queue = queue.Queue()
@@ -364,10 +388,14 @@ class ScrcpyServerController:
             f"clipboard_autosync=false cleanup=true power_off_on_close=false log_level=warn"
         )
 
+        self._server_output = None
+
         def _server_worker(client: Any, cmd: str) -> None:
             try:
                 # This will block as long as the server is running natively!
                 output = client.shell(cmd).stdout.strip()
+                if client is self._server_client:
+                    self._server_output = output
                 if client is self._server_client and not self._connected:
                     logger.warning(f"scrcpy-server exited while starting: {output or 'no output'}")
                 else:
@@ -383,8 +411,8 @@ class ScrcpyServerController:
         )
         self._server_thread.start()
         
-        # Give the server a moment to start and create its socket
-        time.sleep(1.0)
+        # Give the server a moment to start and create its socket, unless it exits
+        self._server_thread.join(timeout=1.0)
         self._server_started = True
 
     def _setup_connection(self) -> None:
@@ -403,6 +431,8 @@ class ScrcpyServerController:
 
         # Try connecting to the abstract socket. Retry polling for 3 seconds.
         for attempt in range(30):
+            if self._server_output is not None:
+                raise ScrcpyError(f"scrcpy-server exited: {self._server_output or 'no output'}")
             try:
                 # Open native ADB multiplexed stream to abstract socket
                 self._adb_info = self._scrcpy_device._open(

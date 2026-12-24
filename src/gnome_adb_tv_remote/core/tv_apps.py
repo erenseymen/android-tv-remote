@@ -105,9 +105,19 @@ def _app_names(client: AdbTcpClient) -> dict[str, str]:
     if not server:
         return {}
     client.device.push(str(server), _LISTER_PATH)
-    # Loading the apps takes a few seconds, more on slow TVs
-    return parse_app_names(client.device.shell(
-        f"CLASSPATH={_LISTER_PATH} app_process / com.genymobile.scrcpy.Server"
-        f" {ScrcpyServerController.SCRCPY_VERSION} list_apps=true cleanup=false; rm -f {_LISTER_PATH}",
-        read_timeout_s=40.0,
-    ))
+
+    def run() -> str:
+        # Loading the apps takes a few seconds, more on slow TVs
+        return client.device.shell(
+            f"CLASSPATH={_LISTER_PATH} app_process / com.genymobile.scrcpy.Server"
+            f" {ScrcpyServerController.SCRCPY_VERSION} list_apps=true cleanup=false",
+            read_timeout_s=40.0,
+        )
+
+    try:
+        output = run()
+        if ScrcpyServerController.learn_version(output):
+            output = run()
+    finally:
+        client.device.shell(f"rm -f {_LISTER_PATH}")
+    return parse_app_names(output)
