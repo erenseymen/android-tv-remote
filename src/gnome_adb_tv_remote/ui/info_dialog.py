@@ -118,27 +118,6 @@ class InfoDialog(Adw.Window):
         
         content.append(instructions_group)
 
-        # GitHub Link Section
-        link_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        link_box.set_valign(Gtk.Align.END)
-        link_box.set_vexpand(True)
-        
-        github_label = Gtk.Label(
-            label=_("For more information, source code, and updates, visit the project page on GitHub:"),
-            wrap=True,
-            justify=Gtk.Justification.CENTER
-        )
-        github_label.add_css_class("dim-label")
-        link_box.append(github_label)
-
-        github_btn = Gtk.LinkButton(
-            uri="https://github.com/erenseymen/android-tv-remote",
-            label="github.com/erenseymen/android-tv-remote"
-        )
-        link_box.append(github_btn)
-        
-        content.append(link_box)
-
         # Use a ScrolledWindow to ensure content is accessible on smaller screens
         scrolled = Gtk.ScrolledWindow()
         scrolled.set_child(content)
