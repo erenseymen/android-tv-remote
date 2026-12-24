@@ -8,13 +8,16 @@ input area. Button presses are translated to ADB key events.
 
 from __future__ import annotations
 
+from typing import Callable
+
 import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
+gi.require_version("Pango", "1.0")
 gi.require_version("Adw", "1")
 
-from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
 from ..core.i18n import _  # noqa: E402
 from ..core.adb_client import DeviceInfo  # noqa: E402
@@ -22,6 +25,22 @@ from .ui_utils import create_icon, flash_button  # noqa: E402
 
 
 # CSS for compact button fonts and volume slider
+# Added for the whole display, as a widget's own provider doesn't reach its children
+_LINK_CSS = """
+button.now-playing-link, button.now-playing-link:hover, button.now-playing-link:active {
+    padding: 0;
+    min-height: 0;
+    min-width: 0;
+    border-radius: 0;
+    background: none;
+    font-weight: normal;
+}
+
+button.now-playing-link:hover label {
+    text-decoration: underline;
+}
+"""
+
 BUTTON_CSS = """
 button.remote-button {
     padding: 6px;
@@ -184,6 +203,11 @@ class RemotePanel(Gtk.Box):
         css_provider = Gtk.CssProvider()
         css_provider.load_from_data(BUTTON_CSS.encode())
         self.get_style_context().add_provider(css_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        link_css = Gtk.CssProvider()
+        link_css.load_from_string(_LINK_CSS)
+        Gtk.StyleContext.add_provider_for_display(
+            Gdk.Display.get_default(), link_css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+        )
 
         self._title = Adw.WindowTitle(title=_("Remote"), subtitle=_("Connect to a device to enable controls"))
         self.append(self._title)
@@ -923,6 +947,7 @@ class RemotePanel(Gtk.Box):
         section_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         section_box.add_css_class("media-controls-section")
         
+        self._on_open_playing: Callable[[bool], None] | None = None  # see set_now_playing_links
         # First: Now Playing widget (shows current media)
         self._now_playing_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         self._now_playing_box.add_css_class("now-playing-box")
@@ -939,21 +964,10 @@ class RemotePanel(Gtk.Box):
         text_box.set_valign(Gtk.Align.CENTER)
         text_box.set_hexpand(True)
         
-        self._now_playing_title = Gtk.Label(label="")
-        self._now_playing_title.add_css_class("now-playing-title")
-        self._now_playing_title.set_halign(Gtk.Align.START)
-        self._now_playing_title.set_ellipsize(3)  # Pango.EllipsizeMode.END
-        self._now_playing_title.set_hexpand(True)
-        self._now_playing_title.set_xalign(0)
-        text_box.append(self._now_playing_title)
-        
-        self._now_playing_artist = Gtk.Label(label="")
-        self._now_playing_artist.add_css_class("now-playing-artist")
-        self._now_playing_artist.set_halign(Gtk.Align.START)
-        self._now_playing_artist.set_ellipsize(3)  # Pango.EllipsizeMode.END
-        self._now_playing_artist.set_hexpand(True)
-        self._now_playing_artist.set_xalign(0)
-        text_box.append(self._now_playing_artist)
+        self._now_playing_title, self._now_playing_title_btn = self._create_now_playing_link("title")
+        text_box.append(self._now_playing_title_btn)
+        self._now_playing_artist, self._now_playing_artist_btn = self._create_now_playing_link("artist")
+        text_box.append(self._now_playing_artist_btn)
         
         self._now_playing_box.append(text_box)
         self._now_playing_box.set_visible(False)  # Hidden until media is playing
@@ -1015,6 +1029,27 @@ class RemotePanel(Gtk.Box):
         
         # Add section to main panel (at bottom)
         self.append(section_box)
+
+    def _create_now_playing_link(self, name: str) -> tuple[Gtk.Label, Gtk.Button]:
+        """A line of the Now Playing bar: "title" or "artist". Clickable for YouTube only."""
+        label = Gtk.Label(ellipsize=Pango.EllipsizeMode.END, xalign=0)
+        label.add_css_class(f"now-playing-{name}")
+        button = Gtk.Button(child=label, halign=Gtk.Align.START, focusable=False, can_target=False)
+        button.add_css_class("flat")
+        button.add_css_class("now-playing-link")
+        button.set_cursor(Gdk.Cursor.new_from_name("pointer"))
+        button.connect("clicked", lambda *_: self._on_open_playing and self._on_open_playing(name == "artist"))
+        return label, button
+
+    def set_now_playing_links(self, on_open: Callable[[bool], None] | None) -> None:
+        """Make the title and the channel clickable, or not if None.
+
+        Args:
+            on_open: Called with whether to open the channel instead of the video.
+        """
+        self._on_open_playing = on_open
+        for button in (self._now_playing_title_btn, self._now_playing_artist_btn):
+            button.set_can_target(on_open is not None)
 
     def _create_media_button(self, label: str, keycode: str, icon_name: str) -> Gtk.Button:
         """Create a media control button with long-press support.
@@ -1295,9 +1330,9 @@ class RemotePanel(Gtk.Box):
         # Update artist
         if artist:
             self._now_playing_artist.set_label(artist)
-            self._now_playing_artist.set_visible(True)
-        else:
-            self._now_playing_artist.set_visible(False)
+        self._now_playing_artist_btn.set_visible(bool(artist))
+        self._now_playing_title_btn.set_tooltip_text(f"{title}\n" + _("Open the video on this computer"))
+        self._now_playing_artist_btn.set_tooltip_text(f"{artist}\n" + _("Open the channel on this computer"))
         
         # Set tooltip with full info (shown on hover)
         tooltip = title

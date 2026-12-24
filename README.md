@@ -24,7 +24,7 @@ A GTK-based remote control for Android TV devices. Pair with a PIN like Google's
     - **Home/Back/Menu/Apps**: Long-press for various app-specific shortcuts.
 - **Instant Seeking**: Hold any D-pad direction button (mouse or keyboard) for high-speed "Hold-to-Repeat" navigation.
 - **Premium Interface Dashboard**: Modern GTK4/Libadwaita design featuring:
-    - **Dynamic Dash**: A real-time "Now Playing" dashboard with glassmorphism effects and gradients.
+    - **Dynamic Dash**: A real-time "Now Playing" dashboard with glassmorphism effects and gradients. For YouTube *(ADB)*, click the title or the channel to open it on your computer.
     - **Media Control**: Play/Pause, Previous/Next track with automatic status synchronization.
 - **Multiple TVs**: Switch between the TVs you've used from the menu next to **Manage devices** or with the **V** key; each one remembers whether it uses PIN pairing or ADB. Switching between a streaming box and the TV that its Input button controls is instant, as both stay connected.
 - **Touchpad** *(ADB)*: Control a real mouse pointer on the TV: drag to move, click to select, right-click to go back, scroll with two fingers or the wheel. Opens next to the remote, and stays open for the next start. Not available on some older TVs (e.g. Android 8).
@@ -135,6 +135,7 @@ android-tv-remote/
 │   │   ├── scrcpy_controller.py  # Low-latency scrcpy-server protocol handler
 │   │   ├── adb_input.py          # Slow fallback input for TVs without scrcpy support
 │   │   ├── tv_apps.py            # List of the apps on the TV
+│   │   ├── youtube.py            # Web address of the YouTube video on the TV
 │   │   ├── wol.py                # Wake-on-LAN
 │   │   ├── mpris_service.py      # Linux Media Player (MPRIS) D-Bus integration
 │   │   ├── keystore.py           # Secure RSA key management for ADB Auth

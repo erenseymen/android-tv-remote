@@ -23,7 +23,7 @@ gi.require_version("Gdk", "4.0")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
 from ..core.i18n import _  # noqa: E402
-from ..core.adb_client import AdbAuthRequiredError, AdbConnectError, AdbTcpClient, DeviceInfo  # noqa: E402
+from ..core.adb_client import AdbAuthRequiredError, AdbConnectError, AdbTcpClient, DeviceInfo, MediaInfo  # noqa: E402
 from ..core.scanner import SubnetScanner, HostFound  # noqa: E402
 from ..core.network_info import get_ipv4_interface_networks  # noqa: E402
 from ..core.scrcpy_controller import ScrcpyServerController  # noqa: E402
@@ -60,7 +60,7 @@ from .input_support import load_input_support, save_input_support  # noqa: E402
 from .saved_apps import load_apps, load_pinned, save_apps, save_pinned  # noqa: E402
 from ..core.mpris_service import MprisService  # noqa: E402
 from ..core.tv_apps import TvApp, list_apps  # noqa: E402
-from ..core import wol  # noqa: E402
+from ..core import wol, youtube  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -124,6 +124,9 @@ class MainWindow(Adw.ApplicationWindow):
         # Polled playback states are ignored until then (see _send_media_key)
         self._media_state_hold_until = 0.0
         self._media_poll_running = False
+        # Videos that the TV opened lately, the latest first, and the title at that time
+        self._youtube_ids: list[str] = []
+        self._youtube_title: str | None = None
         # Changes whenever the Input TV connection is replaced or dropped, so
         # results from an earlier attempt can be recognized and discarded
         self._tv_generation = 0
@@ -1029,6 +1032,7 @@ class MainWindow(Adw.ApplicationWindow):
             self._stop_mpris_media_polling()
             self._mpris.set_device_connected(False)
             self._remote_panel.update_now_playing(playback_status="Stopped")
+            self._youtube_ids, self._youtube_title = [], None
             self._tv_generation += 1
             self._close_in_background(
                 self._scrcpy, self._remote_client, self._adb, self._tv_scrcpy, self._tv_adb
@@ -2481,6 +2485,12 @@ class MainWindow(Adw.ApplicationWindow):
             return True  # the previous request is still waiting for the TV
         self._media_poll_running = True
         started = time.monotonic()
+        known_title = self._youtube_title
+
+        def on_youtube_ids(title: str, ids: list[str]) -> bool:
+            if adb is self._adb:
+                self._youtube_title, self._youtube_ids = title, ids
+            return False
 
         def on_done(media_info, volume, screen_on: bool | None, ok: bool) -> bool:
             self._media_poll_running = False
@@ -2514,6 +2524,12 @@ class MainWindow(Adw.ApplicationWindow):
             except Exception as e:
                 logger.debug(f"Failed to fetch the screen state: {e}")
                 screen_on = None
+            if youtube.is_youtube(media_info) and media_info.title != known_title:
+                # Now, as the TV's log only goes back so far
+                try:
+                    GLib.idle_add(on_youtube_ids, media_info.title, youtube.recent_video_ids(adb))
+                except Exception as e:
+                    logger.debug(f"Failed to read the TV's log: {e}")
             GLib.idle_add(on_done, media_info, volume, screen_on, True)
         
         threading.Thread(target=worker, daemon=True).start()
@@ -2535,6 +2551,8 @@ class MainWindow(Adw.ApplicationWindow):
                 artist=media_info.artist,
                 playback_status=media_info.playback_state,
             )
+            on_open = lambda channel: self._open_on_youtube(media_info, channel)  # noqa: E731
+            self._remote_panel.set_now_playing_links(on_open if youtube.is_youtube(media_info) else None)
         else:
             # No active media session - set to stopped with device name
             self._mpris.set_media_info(
@@ -2550,6 +2568,33 @@ class MainWindow(Adw.ApplicationWindow):
                 artist=None,
                 playback_status="Stopped",
             )
+
+    def _open_on_youtube(self, media_info: MediaInfo, channel: bool) -> None:
+        """Open the video playing on the TV, or its channel, in the browser."""
+        adb, known_ids = self._adb, self._youtube_ids
+
+        def open_url(url: str) -> bool:
+            Gtk.UriLauncher.new(url).launch(self, None, on_launched)
+            return False
+
+        def on_launched(launcher: Gtk.UriLauncher, result: Gio.AsyncResult) -> None:
+            try:
+                launcher.launch_finish(result)
+            except GLib.Error as e:
+                logger.warning(f"Could not open the browser: {e}")
+                self._toast(_("Could not open the browser"))
+
+        def worker() -> None:
+            ids: list[str] = []
+            try:
+                # The video may have been logged only after its title appeared
+                ids = youtube.recent_video_ids(adb) if adb else []
+            except Exception as e:
+                logger.debug(f"Failed to read the TV's log: {e}")
+            ids = list(dict.fromkeys(ids + known_ids))
+            GLib.idle_add(open_url, youtube.find_url(media_info.title, media_info.artist, ids, channel=channel))
+
+        threading.Thread(target=worker, name="open-youtube", daemon=True).start()
 
     def _handle_connection_drop(self) -> None:
         """Called when a background check (like media polling) detects connection loss.
