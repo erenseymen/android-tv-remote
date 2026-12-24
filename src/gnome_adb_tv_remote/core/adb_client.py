@@ -245,6 +245,24 @@ def parse_wakefulness(dump: str) -> bool | None:
     return match[1] in ("Awake", "Dreaming") if match else None
 
 
+def _fail_on_closed_connection(device) -> None:
+    """Raise an error as soon as the TV closes the connection.
+
+    adb_shell takes the empty read of a closed socket for missing data and reads
+    again without waiting, which keeps a CPU core busy until its read timeout.
+    """
+    transport = device._io_manager._transport
+    bulk_read = transport.bulk_read
+
+    def checked_read(numbytes, transport_timeout_s):
+        data = bulk_read(numbytes, transport_timeout_s)
+        if not data:
+            raise ConnectionResetError(_("The TV closed the connection"))
+        return data
+
+    transport.bulk_read = checked_read
+
+
 class AdbTcpClient:
     def __init__(self, host: str, *, port: int = 5555, timeout_s: float = 8.0) -> None:
         self._host = host
@@ -296,6 +314,7 @@ class AdbTcpClient:
             dev = AdbDeviceTcp(self._host, self._port, default_transport_timeout_s=float(self._timeout_s))
         except TypeError:
             dev = AdbDeviceTcp(self._host, self._port, default_timeout_s=float(self._timeout_s))
+        _fail_on_closed_connection(dev)
 
         try:
             dev.connect(rsa_keys=[signer], auth_timeout_s=1.0)
@@ -823,6 +842,7 @@ df -h /data | tail -1
                 device = AdbDeviceTcp(self._host, self._port, default_transport_timeout_s=timeout)
             except TypeError:
                 device = AdbDeviceTcp(self._host, self._port, default_timeout_s=timeout)
+            _fail_on_closed_connection(device)
 
             # Access internals
             manager = device._io_manager
