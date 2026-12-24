@@ -1,3 +1,6 @@
+import json
+from types import SimpleNamespace
+
 import pytest
 
 pytest.importorskip("gi")
@@ -11,6 +14,8 @@ from gnome_adb_tv_remote.ui.shortcuts import (  # noqa: E402
     format_shortcuts,
     get_key_display_name,
     is_default,
+    load_shortcuts,
+    load_window_action_keys,
     set_keys,
 )
 
@@ -36,6 +41,23 @@ def test_set_keys_takes_them_from_other_actions():
     set_keys(shortcuts, "menu", DEFAULT_SHORTCUTS["menu"])
     assert shortcuts["info"] == []
     assert all(is_default(a, k) for a, k in shortcuts.items())
+
+
+def _settings(custom):
+    return SimpleNamespace(get_string=lambda _key: json.dumps(custom))
+
+
+def test_chosen_key_wins_over_the_default_of_another_action():
+    shortcuts = load_shortcuts(_settings({"info": ["o"]}))
+    assert shortcuts["info"] == ["o"]
+    assert shortcuts["open-app"] == []
+
+
+def test_window_action_keys():
+    keys = load_window_action_keys(_settings({"wake": ["F5"], "touchpad": []}))
+    assert keys[Gdk.KEY_F5] == "wake"
+    assert keys[Gdk.KEY_F11] == "fullscreen"
+    assert "touchpad" not in keys.values()
 
 
 def test_labels():

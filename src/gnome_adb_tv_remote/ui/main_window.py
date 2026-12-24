@@ -39,7 +39,10 @@ from ..core.atv_remote import (  # noqa: E402
 from .device_dialog import DeviceDialog  # noqa: E402
 from .preferences_dialog import PreferencesDialog  # noqa: E402
 from .shortcuts import (  # noqa: E402
+    load_shortcuts,
     load_shortcuts_from_settings,
+    load_window_action_keys,
+    get_action_tooltip,
     get_focus_keyboard_keys,
     get_search_keys,
     get_notifications_keys,
@@ -198,7 +201,7 @@ class MainWindow(Adw.ApplicationWindow):
         self._last_volume_change_time: float = 0.0
         self._volume_refresh_timeout_id: int | None = None  # For debounced volume refresh
         
-        # Arrow/volume key being held down, to tell key repeats from new presses
+        # Arrow/volume/More menu key being held down, to tell key repeats from new presses
         self._held_keyval: int | None = None
         # Keyboard long-press state (for shortcuts)
         self._kb_long_press_timer_id: int | None = None
@@ -248,17 +251,40 @@ class MainWindow(Adw.ApplicationWindow):
         self._focus_keyboard_keys = get_focus_keyboard_keys(self._settings)
         self._search_keys = get_search_keys(self._settings)
         self._notifications_keys = get_notifications_keys(self._settings)
+        self._window_action_keys = load_window_action_keys(self._settings)
+        if hasattr(self, "_tools_menu"):
+            self._update_tools_menu()
         # Update button tooltips
         if hasattr(self, "_remote_panel"):
             self._remote_panel.update_tooltips(self._settings)
         # Update Power button tooltip
         if hasattr(self, "_power_button"):
-            from .shortcuts import get_action_tooltip
             power_tooltip = get_action_tooltip("power", self._settings)
             if power_tooltip:
                 self._power_button.set_tooltip_text(_("Power: {keys}").format(keys=power_tooltip))
             else:
                 self._power_button.set_tooltip_text(_("Power"))
+
+    def _update_tools_menu(self) -> None:
+        """Fill the More menu, with the current shortcuts next to the items."""
+        shortcuts = load_shortcuts(self._settings)
+        self._tools_menu.remove_all()
+        for label, action in (
+            (_("Open App…"), "open-app"),
+            (_("Open Link…"), "open-link"),
+            (_("Touchpad"), "touchpad"),
+            (_("Take Screenshot"), "screenshot"),
+            (_("Full Screen"), "fullscreen"),
+            (_("Wake TV"), "wake"),
+        ):
+            item = Gio.MenuItem.new(label, f"win.{action}")
+            if shortcuts[action]:
+                item.set_attribute_value("accel", GLib.Variant("s", shortcuts[action][0]))
+            self._tools_menu.append_item(item)
+
+        keys = get_action_tooltip("fullscreen", self._settings)
+        text = _("Leave full screen")
+        self._leave_fullscreen_btn.set_tooltip_text(f"{text}: {keys}" if keys else text)
 
     def _build_ui(self) -> None:
         self._toast_overlay = Adw.ToastOverlay()
@@ -323,21 +349,14 @@ class MainWindow(Adw.ApplicationWindow):
         prefs_btn.connect("clicked", self._on_preferences_clicked)
         header.pack_end(prefs_btn)
 
-        tools_menu = Gio.Menu()
-        tools_menu.append(_("Open App…"), "win.open-app")
-        tools_menu.append(_("Open Link…"), "win.open-link")
-        tools_menu.append(_("Touchpad"), "win.touchpad")
-        tools_menu.append(_("Take Screenshot"), "win.screenshot")
-        tools_menu.append(_("Full Screen"), "win.fullscreen")
-        tools_menu.append(_("Wake TV"), "win.wake")
-        tools_btn = Gtk.MenuButton(icon_name="view-more-symbolic", menu_model=tools_menu)
+        self._tools_menu = Gio.Menu()  # filled by _update_tools_menu
+        tools_btn = Gtk.MenuButton(icon_name="view-more-symbolic", menu_model=self._tools_menu)
         tools_btn.set_tooltip_text(_("More"))
         header.pack_end(tools_btn)
 
-        leave_fullscreen_btn = Gtk.Button(icon_name="view-restore-symbolic", action_name="win.fullscreen")
-        leave_fullscreen_btn.set_tooltip_text(_("Leave full screen (F11)"))
-        self.bind_property("fullscreened", leave_fullscreen_btn, "visible", GObject.BindingFlags.SYNC_CREATE)
-        header.pack_end(leave_fullscreen_btn)
+        self._leave_fullscreen_btn = Gtk.Button(icon_name="view-restore-symbolic", action_name="win.fullscreen")
+        self.bind_property("fullscreened", self._leave_fullscreen_btn, "visible", GObject.BindingFlags.SYNC_CREATE)
+        header.pack_end(self._leave_fullscreen_btn)
 
         # Offers to reconnect while disconnected
         self._reconnect_banner = Adw.Banner(title=_("Not connected"), button_label=_("Reconnect"))
@@ -365,6 +384,8 @@ class MainWindow(Adw.ApplicationWindow):
         key_controller.connect("key-pressed", self._on_key_pressed)
         key_controller.connect("key-released", self._on_key_released)
         self.add_controller(key_controller)
+        # A key released in another window, e.g. the touchpad, is not held here anymore
+        self.connect("notify::is-active", lambda *_: setattr(self, "_held_keyval", None))
 
         self._set_connected(False)
 
@@ -1336,11 +1357,12 @@ class MainWindow(Adw.ApplicationWindow):
 
         # Prepare lower-case keyval for fallback (handling Caps Lock)
         lower_keyval = Gdk.keyval_to_lower(keyval)
+        repeat = self._held_keyval == keyval
 
-        # Ignore keyboard shortcuts if scrcpy is not ready
+        # Ignore keyboard shortcuts if scrcpy is not ready, except the More menu's
         scrcpy = self._scrcpy
         if not scrcpy or not scrcpy.connected:
-            return False
+            return not state & _COMMAND_MODIFIERS and self._run_window_action(keyval, repeat=repeat)
 
         typing = self._remote_panel.keyboard_focused
         if state & _COMMAND_MODIFIERS:
@@ -1351,14 +1373,19 @@ class MainWindow(Adw.ApplicationWindow):
 
         # If keyboard input mode is active, handle keys here (before Entry can consume them)
         if typing:
-            repeat = self._held_keyval == keyval
             self._held_keyval = keyval
-            return self._remote_panel.handle_keyboard_key(keyval, repeat=repeat)
+            if self._remote_panel.handle_keyboard_key(keyval, repeat=repeat):
+                return True
+            # Keys that type nothing, e.g. F11, keep their action
+            return self._run_window_action(keyval, repeat=repeat)
 
         # If an entry/editable is focused (e.g., in DeviceDialog), don't intercept keys
         focus = self.get_focus()
         if focus and isinstance(focus, (Gtk.Editable, Gtk.Entry)):
             return False
+
+        if self._run_window_action(keyval, repeat=repeat):
+            return True
 
         # Handle focus keyboard shortcut (configurable) - no long-press needed
         if keyval in self._focus_keyboard_keys or lower_keyval in self._focus_keyboard_keys:
@@ -1388,7 +1415,6 @@ class MainWindow(Adw.ApplicationWindow):
             # D-pad directions: send immediately (they have their own repeat behavior)
             if keycode in ("KEYCODE_DPAD_UP", "KEYCODE_DPAD_DOWN", "KEYCODE_DPAD_LEFT", "KEYCODE_DPAD_RIGHT",
                            "KEYCODE_VOLUME_UP", "KEYCODE_VOLUME_DOWN"):
-                repeat = self._held_keyval == keyval
                 self._held_keyval = keyval
                 if not repeat:
                     self._remote_panel.flash_button(keycode)
@@ -1400,6 +1426,16 @@ class MainWindow(Adw.ApplicationWindow):
             return True
         return False
     
+    def _run_window_action(self, keyval: int, *, repeat: bool) -> bool:
+        """Run the More menu's action for this key, once per press; returns whether there is one."""
+        action = self._window_action_keys.get(keyval) or self._window_action_keys.get(Gdk.keyval_to_lower(keyval))
+        if not action:
+            return False
+        self._held_keyval = keyval
+        if not repeat:
+            self.lookup_action(action).activate(None)  # does nothing while disabled, like the menu item
+        return True
+
     def _start_kb_long_press_timer(self, keyval: int, keycode: str) -> None:
         """Start the keyboard long-press timer for a key.
         

@@ -103,7 +103,7 @@ class _CaptureDialog(Adw.AlertDialog):
         event = controller.get_current_event()
         if event and event.is_modifier():
             return True
-        if state & _MODIFIERS or keyval == Gdk.KEY_F11:  # F11 is for full screen
+        if state & _MODIFIERS:
             self.set_body(_("This key can't be used. Press another one, without Ctrl, Alt or Super."))
             return True
 

@@ -39,7 +39,7 @@ A GTK-based remote control for Android TV devices. Pair with a PIN like Google's
 
 ## Keyboard Shortcuts
 
-*Essential shortcuts listed below. Most are configurable in Preferences. Most shortcuts support **Long Press** for secondary actions.*
+*Essential shortcuts listed below. All are configurable in Preferences. Most shortcuts support **Long Press** for secondary actions.*
 
 | Key | Action |
 | --- | --- |
@@ -63,7 +63,12 @@ A GTK-based remote control for Android TV devices. Pair with a PIN like Google's
 | **F** | Search (YouTube) |
 | **Tab** | Focus Keyboard (Input text directly) |
 | **N** | Notifications |
-| **F11** | Full screen (not configurable) |
+| **O** | Open App |
+| **L** | Open Link |
+| **B** | Touchpad |
+| **P** | Take Screenshot |
+| **U** | Wake TV |
+| **F11** | Full Screen |
 
 Rewind, Fast Forward, Stop, Channel Up/Down, TV Guide, Info, Settings and the red, green, yellow and blue keys have no default shortcut; assign one under **More Keys** in Preferences.
 

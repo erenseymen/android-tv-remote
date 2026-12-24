@@ -41,6 +41,13 @@ DEFAULT_SHORTCUTS: dict[str, list[str]] = {
     "focus-keyboard": ["Tab"],
     "search": ["f"],
     "notifications": ["n"],
+    # The More menu
+    "open-app": ["o"],
+    "open-link": ["l"],
+    "touchpad": ["b"],
+    "screenshot": ["p"],
+    "fullscreen": ["F11"],
+    "wake": ["u"],
     # Keys without a button in the window; they do nothing until a key is assigned
     "rewind": [],
     "fast-forward": [],
@@ -94,6 +101,9 @@ ACTION_TO_KEYCODE: dict[str, str] = {
     "blue": "KEYCODE_PROG_BLUE",
 }
 
+# Actions of the main window ("win.<name>") instead of keys for the TV
+WINDOW_ACTIONS = ("open-app", "open-link", "touchpad", "screenshot", "fullscreen", "wake")
+
 # Human-readable action names; translate them with _() when shown
 ACTION_LABELS: dict[str, str] = {
     "dpad-up": N_("Up"),
@@ -118,6 +128,12 @@ ACTION_LABELS: dict[str, str] = {
     "focus-keyboard": N_("Focus Keyboard"),
     "search": N_("Find (YouTube)"),
     "notifications": N_("Notifications"),
+    "open-app": N_("Open App"),
+    "open-link": N_("Open Link"),
+    "touchpad": N_("Touchpad"),
+    "screenshot": N_("Take Screenshot"),
+    "fullscreen": N_("Full Screen"),
+    "wake": N_("Wake TV"),
     "rewind": N_("Rewind"),
     "fast-forward": N_("Fast Forward"),
     "stop": N_("Stop"),
@@ -139,6 +155,7 @@ ACTION_CATEGORIES: dict[str, list[str]] = {
     N_("Media"): ["play-pause", "previous", "next"],
     N_("TV Controls"): ["power", "captions", "tv-input", "notifications"],
     N_("Other"): ["focus-keyboard", "search"],
+    N_("More Menu"): list(WINDOW_ACTIONS),
     N_("More Keys"): [
         "rewind", "fast-forward", "stop", "channel-up", "channel-down",
         "guide", "info", "settings", "red", "green", "yellow", "blue",
@@ -268,9 +285,12 @@ def load_shortcuts(settings: Gio.Settings) -> dict[str, list[str]]:
     try:
         custom = json.loads(settings.get_string("keyboard-shortcuts"))
         if custom:
-            for action, keys in custom.items():
-                if action in shortcuts:
-                    shortcuts[action] = keys
+            custom = {action: keys for action, keys in custom.items() if action in shortcuts}
+            # A key the user chose may since have become the default of a new action
+            taken = {main_key_name(k) for keys in custom.values() for k in keys}
+            for action, keys in shortcuts.items():
+                shortcuts[action] = [k for k in keys if main_key_name(k) not in taken]
+            shortcuts.update(custom)
     except (json.JSONDecodeError, TypeError):
         pass
     return shortcuts
@@ -295,6 +315,13 @@ def load_shortcuts_from_settings(settings: Gio.Settings) -> dict[int, str]:
                 key_map[keyval] = keycode
 
     return key_map
+
+
+def load_window_action_keys(settings: Gio.Settings) -> dict[int, str]:
+    """Return a mapping of Gdk keyval -> name of the main window's action."""
+    shortcuts = load_shortcuts(settings)
+    keyvals = ((gdk_name_to_keyval(key), action) for action in WINDOW_ACTIONS for key in shortcuts[action])
+    return {keyval: action for keyval, action in keyvals if keyval is not None}
 
 
 def get_focus_keyboard_keys(settings: Gio.Settings) -> list[int]:
