@@ -761,10 +761,8 @@ class MainWindow(Adw.ApplicationWindow):
         if self._remote_client:
             self._toast(_("The touchpad needs an ADB connection."))
             return
-        if not self._scrcpy or not self._scrcpy.connected:
-            self._toast(_("Device is not connected."))
-            return
-        if not self._scrcpy.has_mouse:
+        # While disconnected it can open too; it works once a TV is connected
+        if self._scrcpy and self._scrcpy.connected and not self._scrcpy.has_mouse:
             self._toast(_("This TV doesn't allow a virtual mouse."))
             return
         self._settings.set_boolean("touchpad-open", True)
@@ -824,9 +822,7 @@ class MainWindow(Adw.ApplicationWindow):
         extra_width = _TOUCHPAD_WIDTH if visible and self._is_windowed else 0
         self.set_size_request(_MIN_WIDTH + extra_width, _MIN_HEIGHT)
         self._touchpad_action.set_state(GLib.Variant("b", visible))
-        self._touchpad_action.set_enabled(
-            self._touchpad_open and not fullscreen or bool(self._connected_ip) and not visible
-        )
+        self._touchpad_action.set_enabled(not (fullscreen and usable))  # always shown then
 
     def _on_open_app(self, *_args) -> None:
         adb, ip = self._adb, self._connected_ip
