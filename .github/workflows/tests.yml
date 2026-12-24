@@ -1,0 +1,35 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gettext python3-pytest python3-gi gir1.2-gtk-4.0 gir1.2-adw-1
+      - name: Unit tests
+        # The system's Python, which has the GTK bindings
+        run: /usr/bin/python3 -m pytest -rs tests
+      - name: Translations
+        run: |
+          po/update.sh
+          # New texts that nobody translated yet, or that need a look
+          for file in po/*.po; do
+            missing=$(msgattrib --untranslated --no-obsolete "$file"; msgattrib --only-fuzzy --no-obsolete "$file")
+            if [[ -n $missing ]]; then
+              echo "::error file=$file::Texts without a translation; run po/update.sh and fill them in"
+              echo "$missing"
+              failed=1
+            fi
+          done
+          exit "${failed:-0}"

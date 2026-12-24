@@ -4,6 +4,8 @@
 - `flatpak-builder --install --force-clean build-dir flatpak/io.github.erenseymen.android-tv-remote.yml` - local build, installs as branch `master` next to Flathub `stable`
 - `flatpak run --branch=master io.github.erenseymen.android-tv-remote` - run the local build (`--branch` is required while both are installed)
 - `python3 -m pytest tests` - unit tests; `tests/conftest.py` stubs the modules host Python lacks (`rsa`, `keystore`)
+- `tests/dumps/` - real `dumpsys` output of both TVs for the parser tests; the repo is public, so remove titles, accounts and names before adding one
+- `.github/workflows/tests.yml` - runs the tests and fails on untranslated or fuzzy texts
 - `po/update.sh` - after changing UI texts: refresh the template and all translations, then fill in the new entries in `po/*.po`; `build-and-run.sh` runs it too. Line numbers are only in the `.pot`, which git ignores
 - Try source changes without rebuilding: `flatpak run --command=python3 --filesystem=$PWD:ro --env=PYTHONPATH=$PWD/src io.github.erenseymen.android-tv-remote//master <script>`
 - UI scripts: drive the real `MainWindow` with `GSETTINGS_BACKEND=memory`, another application id and `Gio.ApplicationFlags.NON_UNIQUE`, so a running app and its settings stay untouched

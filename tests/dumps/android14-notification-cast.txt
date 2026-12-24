@@ -1,0 +1,6 @@
+    NotificationRecord(0x04b142d1: pkg=com.dolby.android.audio.service user=UserHandle{0} id=1 tag=null importance=3 key=0|com.dolby.android.audio.service|1|null|1000: Notification(channel=channel shortcut=null contentView=null vibrate=null sound=null defaults=0x0 flags=0x860 color=0x00000000 vis=PRIVATE))
+                android.title=String ()
+                android.text=String ()
+    NotificationRecord(0x03c4bec5: pkg=com.google.android.apps.mediashell user=UserHandle{0} id=64 tag=null importance=2 key=0|com.google.android.apps.mediashell|64|null|10052: Notification(channel=com.google.android.apps.mediashell.cast_channel shortcut=null contentView=null vibrate=null sound=null defaults=0x0 flags=0x60 color=0x00000000 vis=PRIVATE))
+                android.title=String (Example Song)
+                android.text=String (Example Artist)

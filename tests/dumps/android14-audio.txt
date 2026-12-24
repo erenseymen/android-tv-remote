@@ -1,0 +1,9 @@
+- STREAM_MUSIC:
+   Muted: false
+   Muted Internally: false
+   Min: 0
+   Max: 15
+   streamVolume:5
+   Current: 2 (speaker): 15, 4 (headset): 10, 8 (headphone): 10, 80 (bt_a2dp): 12, 100 (bt_a2dp_hp): 3, 400 (hdmi): 5, 4000000 (usb_headset): 3, 20000000 (ble_headset): 3, 20000002 (ble_broadcast): 3, 40000000 (default): 15
+   Devices: hdmi(400)
+   Volume Group: music

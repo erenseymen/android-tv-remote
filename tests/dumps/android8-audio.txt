@@ -1,0 +1,7 @@
+- STREAM_MUSIC:
+   Muted: false
+   Min: 0
+   Max: 60
+   Current: 2 (speaker): 28, 4 (headset): 10, 8 (headphone): 10, 40000000 (default): 28
+   Devices: speaker
+- STREAM_ALARM:

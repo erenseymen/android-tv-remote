@@ -1,0 +1,2 @@
+  mWakefulness=Dreaming
+Display Power: com.android.server.power.PowerManagerService$1@701e72b

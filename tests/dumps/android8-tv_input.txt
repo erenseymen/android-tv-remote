@@ -1,0 +1,58 @@
+User Ids (Current user: 0):
+  0
+UserState (0):
+  inputMap: inputId -> TvInputState
+    org.droidtv.tunerservice/.TunerService: info: TvInputInfo{id=org.droidtv.tunerservice/.TunerService, pkg=org.droidtv.tunerservice, service=org.droidtv.tunerservice.TunerService}; state: 0
+    com.google.android.videos/.tv.usecase.tvinput.playback.TvInputService: info: TvInputInfo{id=com.google.android.videos/.tv.usecase.tvinput.playback.TvInputService, pkg=com.google.android.videos, service=com.google.android.videos.tv.usecase.tvinput.playback.TvInputService}; state: 0
+    com.google.android.videos/com.google.android.apps.play.movies.tv.usecase.tvinput.playback.VideoPreviewInputService: info: TvInputInfo{id=com.google.android.videos/com.google.android.apps.play.movies.tv.usecase.tvinput.playback.VideoPreviewInputService, pkg=com.google.android.videos, service=com.google.android.apps.play.movies.tv.usecase.tvinput.playback.VideoPreviewInputService}; state: 0
+    org.droidtv.scartService/.ScartService/HW7: info: TvInputInfo{id=org.droidtv.scartService/.ScartService/HW7, pkg=org.droidtv.scartService, service=org.droidtv.scartService.ScartService}; state: 1
+    org.droidtv.hdmiService/.HdmiService/HW12: info: TvInputInfo{id=org.droidtv.hdmiService/.HdmiService/HW12, pkg=org.droidtv.hdmiService, service=org.droidtv.hdmiService.HdmiService}; state: 1
+    org.droidtv.hdmiService/.HdmiService/HW11: info: TvInputInfo{id=org.droidtv.hdmiService/.HdmiService/HW11, pkg=org.droidtv.hdmiService, service=org.droidtv.hdmiService.HdmiService}; state: 1
+    org.droidtv.hdmiService/.HdmiService/HW9: info: TvInputInfo{id=org.droidtv.hdmiService/.HdmiService/HW9, pkg=org.droidtv.hdmiService, service=org.droidtv.hdmiService.HdmiService}; state: 0
+    org.droidtv.hdmiService/.HdmiService/HW10: info: TvInputInfo{id=org.droidtv.hdmiService/.HdmiService/HW10, pkg=org.droidtv.hdmiService, service=org.droidtv.hdmiService.HdmiService}; state: 0
+    org.droidtv.componentService/.ComponentService/HW4: info: TvInputInfo{id=org.droidtv.componentService/.ComponentService/HW4, pkg=org.droidtv.componentService, service=org.droidtv.componentService.ComponentService}; state: 1
+    org.droidtv.hdmiService/.HdmiService/HDMI100004: info: TvInputInfo{id=org.droidtv.hdmiService/.HdmiService/HDMI100004, pkg=org.droidtv.hdmiService, service=org.droidtv.hdmiService.HdmiService}; state: 0
+  packageSet:
+    com.google.android.videos
+    org.droidtv.componentService
+    org.droidtv.scartService
+    org.droidtv.hdmiService
+    org.droidtv.tunerservice
+TvInputHardwareManager Info:
+  mConnections: deviceId -> Connection
+    0: Connection{ mHardwareInfo: TvInputHardwareInfo {id=0, type=1, audio_type=0, audio_addr=null, cable_connection_status=0}, mInfo: null, mCallback: null, mConfigs: [], mCallingUid: null, mResolvedUserId: null }
+    4: Connection{ mHardwareInfo: TvInputHardwareInfo {id=4, type=6, audio_type=0, audio_addr=null, cable_connection_status=0}, mInfo: null, mCallback: null, mConfigs: [], mCallingUid: null, mResolvedUserId: null }
+    6: Connection{ mHardwareInfo: TvInputHardwareInfo {id=6, type=7, audio_type=0, audio_addr=null, cable_connection_status=0}, mInfo: null, mCallback: null, mConfigs: [], mCallingUid: null, mResolvedUserId: null }
+    7: Connection{ mHardwareInfo: TvInputHardwareInfo {id=7, type=5, audio_type=0, audio_addr=null, cable_connection_status=0}, mInfo: null, mCallback: null, mConfigs: [], mCallingUid: null, mResolvedUserId: null }
+    9: Connection{ mHardwareInfo: TvInputHardwareInfo {id=9, type=9, audio_type=0, audio_addr=null, hdmi_port=1, cable_connection_status=0}, mInfo: null, mCallback: null, mConfigs: [], mCallingUid: null, mResolvedUserId: null }
+    10: Connection{ mHardwareInfo: TvInputHardwareInfo {id=10, type=9, audio_type=0, audio_addr=null, hdmi_port=2, cable_connection_status=0}, mInfo: null, mCallback: null, mConfigs: [], mCallingUid: null, mResolvedUserId: null }
+    11: Connection{ mHardwareInfo: TvInputHardwareInfo {id=11, type=9, audio_type=0, audio_addr=null, hdmi_port=3, cable_connection_status=0}, mInfo: null, mCallback: null, mConfigs: [], mCallingUid: null, mResolvedUserId: null }
+    12: Connection{ mHardwareInfo: TvInputHardwareInfo {id=12, type=9, audio_type=0, audio_addr=null, hdmi_port=4, cable_connection_status=0}, mInfo: null, mCallback: null, mConfigs: [], mCallingUid: null, mResolvedUserId: null }
+  mHardwareList:
+    TvInputHardwareInfo {id=0, type=1, audio_type=0, audio_addr=null, cable_connection_status=0}
+    TvInputHardwareInfo {id=4, type=6, audio_type=0, audio_addr=null, cable_connection_status=0}
+    TvInputHardwareInfo {id=6, type=7, audio_type=0, audio_addr=null, cable_connection_status=0}
+    TvInputHardwareInfo {id=7, type=5, audio_type=0, audio_addr=null, cable_connection_status=0}
+    TvInputHardwareInfo {id=9, type=9, audio_type=0, audio_addr=null, hdmi_port=1, cable_connection_status=0}
+    TvInputHardwareInfo {id=10, type=9, audio_type=0, audio_addr=null, hdmi_port=2, cable_connection_status=0}
+    TvInputHardwareInfo {id=11, type=9, audio_type=0, audio_addr=null, hdmi_port=3, cable_connection_status=0}
+    TvInputHardwareInfo {id=12, type=9, audio_type=0, audio_addr=null, hdmi_port=4, cable_connection_status=0}
+  mHdmiDeviceList:
+    CEC: logical_address: 0x04 device_type: 4 vendor_id: 1877008 display_name: Box power_status: 0 physical_address: 0x1000 port_id: 1
+  mHardwareInputIdMap: deviceId -> inputId
+    4: org.droidtv.componentService/.ComponentService/HW4
+    7: org.droidtv.scartService/.ScartService/HW7
+    9: org.droidtv.hdmiService/.HdmiService/HW9
+    10: org.droidtv.hdmiService/.HdmiService/HW10
+    11: org.droidtv.hdmiService/.HdmiService/HW11
+    12: org.droidtv.hdmiService/.HdmiService/HW12
+  mHdmiInputIdMap: id -> inputId
+    4: org.droidtv.hdmiService/.HdmiService/HDMI100004
+  mInputMap: inputId -> inputInfo
+    org.droidtv.hdmiService/.HdmiService/HDMI100004: TvInputInfo{id=org.droidtv.hdmiService/.HdmiService/HDMI100004, pkg=org.droidtv.hdmiService, service=org.droidtv.hdmiService.HdmiService}
+    org.droidtv.scartService/.ScartService/HW7: TvInputInfo{id=org.droidtv.scartService/.ScartService/HW7, pkg=org.droidtv.scartService, service=org.droidtv.scartService.ScartService}
+    org.droidtv.componentService/.ComponentService/HW4: TvInputInfo{id=org.droidtv.componentService/.ComponentService/HW4, pkg=org.droidtv.componentService, service=org.droidtv.componentService.ComponentService}
+    org.droidtv.hdmiService/.HdmiService/HW9: TvInputInfo{id=org.droidtv.hdmiService/.HdmiService/HW9, pkg=org.droidtv.hdmiService, service=org.droidtv.hdmiService.HdmiService}
+    org.droidtv.hdmiService/.HdmiService/HW10: TvInputInfo{id=org.droidtv.hdmiService/.HdmiService/HW10, pkg=org.droidtv.hdmiService, service=org.droidtv.hdmiService.HdmiService}
+    org.droidtv.hdmiService/.HdmiService/HW11: TvInputInfo{id=org.droidtv.hdmiService/.HdmiService/HW11, pkg=org.droidtv.hdmiService, service=org.droidtv.hdmiService.HdmiService}
+    org.droidtv.hdmiService/.HdmiService/HW12: TvInputInfo{id=org.droidtv.hdmiService/.HdmiService/HW12, pkg=org.droidtv.hdmiService, service=org.droidtv.hdmiService.HdmiService}

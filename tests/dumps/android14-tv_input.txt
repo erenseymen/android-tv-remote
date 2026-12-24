@@ -1,0 +1,26 @@
+User Ids (Current user: 0):
+  0
+UserState (0):
+  inputMap: inputId -> TvInputState
+    com.mitv.tvhome.mitvplus/.livetv.LiveTVInputService: info: TvInputInfo{id=com.mitv.tvhome.mitvplus/.livetv.LiveTVInputService, pkg=com.mitv.tvhome.mitvplus, service=com.mitv.tvhome.mitvplus.livetv.LiveTVInputService}; state: 0
+  packageSet:
+    com.mitv.tvhome.mitvplus
+  clientStateMap: ITvInputClient -> ClientState
+  serviceStateMap: ComponentName -> ServiceState
+  sessionStateMap: ITvInputSession -> SessionState
+  mCallbacks:
+    android.media.tv.TvInputManager$2@23193f1
+    android.media.tv.ITvInputManagerCallback$Stub$Proxy@62b1e15
+    android.media.tv.ITvInputManagerCallback$Stub$Proxy@587c52a
+    android.media.tv.ITvInputManagerCallback$Stub$Proxy@855e5a5
+    android.media.tv.ITvInputManagerCallback$Stub$Proxy@811fcc8
+    android.media.tv.ITvInputManagerCallback$Stub$Proxy@8f78bab
+    android.media.tv.ITvInputManagerCallback$Stub$Proxy@299310a
+  mainSessionToken: null
+TvInputHardwareManager Info:
+  mConnections: deviceId -> Connection
+  mHardwareList:
+  mHdmiDeviceList:
+  mHardwareInputIdMap: deviceId -> inputId
+  mHdmiInputIdMap: id -> inputId
+  mInputMap: inputId -> inputInfo

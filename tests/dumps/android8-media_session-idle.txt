@@ -1,0 +1,34 @@
+MEDIA SESSION SERVICE (dumpsys media_session)
+
+2 sessions listeners.
+Global priority session is null
+User Records:
+Record for full_user=0
+  Volume key long-press listener: null
+  Volume key long-press listener package: 
+  Media key listener: null
+  Media key listener package: 
+  Callback: null
+  Last MediaButtonReceiver: null
+  Restored MediaButtonReceiver: null
+  Media button session is null
+  Sessions Stack - have 1 sessions:
+    HeadsetMediaButton com.android.server.telecom/HeadsetMediaButton (userId=0)
+      ownerPid=1664, ownerUid=1000, userId=0
+      package=com.android.server.telecom
+      launchIntent=null
+      mediaButtonReceiver=null
+      active=false
+      flags=65537
+      rating type=0
+      controllers: 0
+      state=null
+      audioAttrs=AudioAttributes: usage=2 content=1 flags=0x0 tags= bundle=null
+      volumeType=1, controlType=2, max=0, current=0
+      metadata:size=0, description=null
+      queueTitle=null, size=0
+
+Audio playback (lastly played comes first)
+  uid=10075 packages=org.droidtv.hdmiService org.droidtv.componentService org.droidtv.scartService 
+|||MEDIA_SEP|||
+46766.23 43365.22
