@@ -46,7 +46,6 @@ DEFAULT_SHORTCUTS: dict[str, list[str]] = {
     "open-link": ["l"],
     "touchpad": ["b"],
     "screenshot": ["p"],
-    "wake": ["u"],
     # Keys without a button in the window; they do nothing until a key is assigned
     "rewind": [],
     "fast-forward": [],
@@ -101,7 +100,7 @@ ACTION_TO_KEYCODE: dict[str, str] = {
 }
 
 # Actions of the main window ("win.<name>") instead of keys for the TV
-WINDOW_ACTIONS = ("open-app", "open-link", "touchpad", "screenshot", "wake")
+WINDOW_ACTIONS = ("open-app", "open-link", "touchpad", "screenshot")
 
 # Human-readable action names; translate them with _() when shown
 ACTION_LABELS: dict[str, str] = {
@@ -131,7 +130,6 @@ ACTION_LABELS: dict[str, str] = {
     "open-link": N_("Open Link"),
     "touchpad": N_("Touchpad"),
     "screenshot": N_("Take Screenshot"),
-    "wake": N_("Wake TV"),
     "rewind": N_("Rewind"),
     "fast-forward": N_("Fast Forward"),
     "stop": N_("Stop"),

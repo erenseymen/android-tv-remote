@@ -109,7 +109,8 @@ class MainWindow(Adw.ApplicationWindow):
         self._reconnect_protocol = ""
         self._reconnect_attempts = 0
         self._reconnect_timer: int | None = None
-        self._waking = False  # reconnecting because the user asked to wake the TV
+        self._waking = False  # the user asked to wake the TV, and it isn't on yet
+        self._tv_off = False  # connected, but the TV's screen is off
         self._apps: dict[str, list[TvApp]] = {}  # apps of each TV, by its IP address
         # Text of the connection status line; None when nothing is in progress
         self._status: str | None = _("Starting…")
@@ -265,13 +266,18 @@ class MainWindow(Adw.ApplicationWindow):
         # Update button tooltips
         if hasattr(self, "_remote_panel"):
             self._remote_panel.update_tooltips(self._settings)
-        # Update Power button tooltip
-        if hasattr(self, "_power_button"):
-            power_tooltip = get_action_tooltip("power", self._settings)
-            if power_tooltip:
-                self._power_button.set_tooltip_text(_("Power: {keys}").format(keys=power_tooltip))
-            else:
-                self._power_button.set_tooltip_text(_("Power"))
+        self._update_power_button()
+
+    def _update_power_button(self) -> None:
+        """Say in the tooltip whether the button turns the TV on or off."""
+        if not hasattr(self, "_power_button"):
+            return
+        keys = get_action_tooltip("power", self._settings)
+        if self._tv_off or (not self._connected_ip and self._last_device_mac()):
+            tooltip = _("Wake TV") + (f": {keys}" if keys else "")
+        else:
+            tooltip = _("Power: {keys}").format(keys=keys) if keys else _("Power")
+        self._power_button.set_tooltip_text(tooltip)
 
     def _update_tools_menu(self) -> None:
         """Fill the More menu, with the current shortcuts next to the items."""
@@ -282,7 +288,6 @@ class MainWindow(Adw.ApplicationWindow):
             (_("Open Link…"), "open-link"),
             (_("Touchpad"), "touchpad"),
             (_("Take Screenshot"), "screenshot"),
-            (_("Wake TV"), "wake"),
         ):
             item = Gio.MenuItem.new(label, f"win.{action}")
             if shortcuts[action]:
@@ -655,13 +660,10 @@ class MainWindow(Adw.ApplicationWindow):
         self._screenshot_action = Gio.SimpleAction.new("screenshot", None)
         self._screenshot_action.connect("activate", self._on_screenshot)
         self.add_action(self._screenshot_action)
-        for name, handler in (("open-app", self._on_open_app), ("open-link", self._on_open_link), ("wake", self._on_wake)):
+        for name, handler in (("open-app", self._on_open_app), ("open-link", self._on_open_link)):
             action = Gio.SimpleAction.new(name, None)
             action.connect("activate", handler)
             self.add_action(action)
-
-    def _update_wake_action(self) -> None:
-        self.lookup_action("wake").set_enabled(not self._connected_ip and bool(self._last_device_mac()))
 
     def _update_devices_menu(self) -> None:
         """List the known TVs: those with a name or that were connected before."""
@@ -675,7 +677,7 @@ class MainWindow(Adw.ApplicationWindow):
             item = Gio.MenuItem.new((name or ip).replace("_", "__"), None)
             item.set_action_and_target_value("win.switch-device", GLib.Variant("s", ip))
             self._devices_menu.append_item(item)
-        self._update_wake_action()
+        self._update_power_button()
 
     def _switch_device(self, ip: str) -> None:
         """Connect to another known TV, the way it was connected last time."""
@@ -852,10 +854,37 @@ class MainWindow(Adw.ApplicationWindow):
         ip = self._settings.get_string("last-connected-ip")
         return next((d.get("mac") for d in self._load_stored_devices() if ip and d.get("ip") == ip), None)
 
-    def _on_wake(self, *_args) -> None:
+    def _on_power(self) -> None:
+        """Turn the TV off, or on again."""
+        scrcpy = self._scrcpy
+        if not scrcpy or not scrcpy.connected:
+            self._wake()
+        elif self._tv_off:
+            # The TV may be asleep without the connection having dropped yet. Unlike
+            # Power, this key can't turn it off again if it arrives late.
+            self._set_tv_off(False)
+            self._waking = True
+            self._send_wake_packet(self._connected_ip)
+            self._on_remote_keyevent("KEYCODE_WAKEUP")
+        else:
+            self._on_remote_keyevent("KEYCODE_POWER")
+            # Some boxes leave the network a few seconds later: check the screen before that
+            GLib.timeout_add(1000, lambda: (self._poll_media_info(), False)[1])
+
+    def _set_tv_off(self, off: bool) -> None:
+        self._tv_off = off
+        if not off:
+            self._waking = False
+        self._update_power_button()
+
+    def _wake(self) -> None:
         """Turn on the last connected TV and connect to it."""
+        if self._connected_ip:
+            self._toast(_("Already connecting…"))  # the input channel isn't ready yet
+            return
         ip, mac = self._settings.get_string("last-connected-ip"), self._last_device_mac()
         if not mac:
+            self._toast(_("Device is not connected."))
             return
         if self._connect_thread and ip not in (self._connecting_ip, self._reconnect_ip):
             self._toast(_("Already connecting…"))
@@ -877,12 +906,11 @@ class MainWindow(Adw.ApplicationWindow):
         self._waking = True
         self._set_status(_("Waking TV…"))
 
-    def _resend_wake_packet(self) -> None:
-        """The first packet may have been lost, or the TV went back to sleep."""
+    def _send_wake_packet(self, ip: str) -> None:
         mac = self._last_device_mac()
         try:
             if mac:
-                wol.wake(mac, self._reconnect_ip)
+                wol.wake(mac, ip)
         except (OSError, ValueError) as e:
             logger.warning(f"Could not send the wake-up packet: {e}")
 
@@ -897,6 +925,7 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _set_connected(self, connected: bool, ip: str | None = None, *, scrcpy_ready: bool = False) -> None:
         self._connected_ip = ip if connected else None
+        self._tv_off = False
         # Only enable buttons when scrcpy is ready
         self._remote_panel.set_sensitive(connected and scrcpy_ready)
         if not connected:
@@ -917,7 +946,7 @@ class MainWindow(Adw.ApplicationWindow):
         self._screenshot_action.set_enabled(connected)
         self.lookup_action("open-app").set_enabled(connected)
         self.lookup_action("open-link").set_enabled(connected)
-        self._update_wake_action()
+        self._update_power_button()
         self._update_reconnect_banner()
         if self._device_dialog:
             self._device_dialog.refresh_current_connection()
@@ -1085,6 +1114,8 @@ class MainWindow(Adw.ApplicationWindow):
     def _on_remote_state_changed(self, client: AtvRemoteClient) -> bool:
         if client is not self._remote_client:
             return False
+        if client.is_on is not None:
+            self._set_tv_off(not client.is_on)
         if client.volume:
             level, max_vol, muted = client.volume
             self._on_volume_fetched(level, max_vol, muted)
@@ -1147,8 +1178,8 @@ class MainWindow(Adw.ApplicationWindow):
         def retry() -> bool:
             self._reconnect_timer = None
             if self._reconnect_ip and not self._connected_ip:
-                if self._waking:
-                    self._resend_wake_packet()
+                if self._waking:  # the first packet may have been lost
+                    self._send_wake_packet(self._reconnect_ip)
                 self._try_reconnect()
             return False
 
@@ -1423,9 +1454,17 @@ class MainWindow(Adw.ApplicationWindow):
         repeat = self._held_keyval == keyval
 
         # Ignore keyboard shortcuts if scrcpy is not ready, except the More menu's
+        # and Power, which wakes the TV
         scrcpy = self._scrcpy
         if not scrcpy or not scrcpy.connected:
-            return not state & _COMMAND_MODIFIERS and self._run_window_action(keyval, repeat=repeat)
+            if state & _COMMAND_MODIFIERS:
+                return False
+            if (self._key_map.get(keyval) or self._key_map.get(lower_keyval)) == "KEYCODE_POWER":
+                self._held_keyval = keyval
+                if not repeat:
+                    self._on_power()
+                return True
+            return self._run_window_action(keyval, repeat=repeat)
 
         typing = self._remote_panel.keyboard_focused
         if state & _COMMAND_MODIFIERS:
@@ -1576,7 +1615,10 @@ class MainWindow(Adw.ApplicationWindow):
         # Short press - send normal keyevent
         if keycode:
             self._remote_panel.flash_button(keycode)
-            self._on_remote_keyevent(keycode)
+            if keycode == "KEYCODE_POWER":
+                self._on_power()
+            else:
+                self._on_remote_keyevent(keycode)
 
     _KEY_REPEAT_INTERVAL_S = 0.08
 
@@ -1698,8 +1740,7 @@ class MainWindow(Adw.ApplicationWindow):
     def _on_power_button_released(self, gesture: Gtk.GestureClick, n_press: int, x: float, y: float) -> None:
         """Handle power button release."""
         if not self._power_long_press_triggered:
-            # Normal short press - send power keycode
-            self._on_remote_keyevent("KEYCODE_POWER")
+            self._on_power()
         self._stop_power_long_press_timer()
     
     def _on_power_button_unpaired_release(self, gesture: Gtk.GestureClick, x: float, y: float, button: int, sequence) -> None:
@@ -2343,13 +2384,15 @@ class MainWindow(Adw.ApplicationWindow):
         self._media_poll_running = True
         started = time.monotonic()
 
-        def on_done(media_info, volume, ok: bool) -> bool:
+        def on_done(media_info, volume, screen_on: bool | None, ok: bool) -> bool:
             self._media_poll_running = False
             if adb is not self._adb:
                 return False  # replaced meanwhile, e.g. by a protocol switch
             if not ok:
                 self._handle_connection_drop()
                 return False
+            if screen_on is not None:
+                self._set_tv_off(not screen_on)
             if volume:
                 self._on_volume_fetched(*volume)
             if started >= self._media_state_hold_until:
@@ -2361,14 +2404,19 @@ class MainWindow(Adw.ApplicationWindow):
                 media_info = adb.get_media_session_info()
             except Exception as e:
                 logger.debug(f"Failed to fetch media info: {e}")
-                GLib.idle_add(on_done, None, None, False)
+                GLib.idle_add(on_done, None, None, None, False)
                 return
             try:
                 volume = adb.get_volume_level()
             except Exception as e:
                 logger.debug(f"Failed to fetch the volume: {e}")
                 volume = None
-            GLib.idle_add(on_done, media_info, volume, True)
+            try:
+                screen_on = adb.is_screen_on()
+            except Exception as e:
+                logger.debug(f"Failed to fetch the screen state: {e}")
+                screen_on = None
+            GLib.idle_add(on_done, media_info, volume, screen_on, True)
         
         threading.Thread(target=worker, daemon=True).start()
         return True  # Continue polling
@@ -2417,10 +2465,17 @@ class MainWindow(Adw.ApplicationWindow):
 
         current_ip = self._connected_ip
         logger.warning(f"Connection lost to {current_ip}. ")
+        turned_off, waking = self._tv_off, self._waking
         
         # Disconnect cleanly to update UI and stop polling
         self._set_connected(False)
-        
+
+        if waking:
+            self._wake()
+            return
+        if turned_off:
+            return  # expected, and connecting again would turn the TV on
+
         if not self._settings.get_boolean("auto-reconnect"):
             self._toast(_("Lost connection to {ip}").format(ip=current_ip))
             return

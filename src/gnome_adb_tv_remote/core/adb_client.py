@@ -239,6 +239,12 @@ def parse_notification_text(dump: str, title: str) -> str | None:
     return None
 
 
+def parse_wakefulness(dump: str) -> bool | None:
+    """Whether the screen is on, from ``dumpsys power``. A screensaver (Dreaming) counts as on."""
+    match = re.search(r"mWakefulness=(\w+)", dump)
+    return match[1] in ("Awake", "Dreaming") if match else None
+
+
 class AdbTcpClient:
     def __init__(self, host: str, *, port: int = 5555, timeout_s: float = 8.0) -> None:
         self._host = host
@@ -436,6 +442,10 @@ class AdbTcpClient:
         result = self.shell("dumpsys power | grep 'Display Power'")
         # Look for "Display Power: state=ON" or similar
         return "state=ON" in result.stdout.upper()
+
+    def is_screen_on(self) -> bool | None:
+        """Whether the TV is on rather than in standby; None if it doesn't tell."""
+        return parse_wakefulness(self.shell("dumpsys power | grep mWakefulness=").stdout)
 
     def get_volume_level(self) -> tuple[int, int, bool]:
         """Get the current volume level for media stream.

@@ -29,7 +29,7 @@ A GTK-based remote control for Android TV devices. Pair with a PIN like Google's
 - **Multiple TVs**: Switch between the TVs you've used from the menu next to **Manage devices**; each one remembers whether it uses PIN pairing or ADB. Switching between a streaming box and the TV that its Input button controls is instant, as both stay connected.
 - **Touchpad** *(ADB)*: Control a real mouse pointer on the TV: drag to move, click to select, right-click to go back, scroll with two fingers or the wheel. Opens next to the remote, and stays open for the next start. Not available on some older TVs (e.g. Android 8).
 - **Open Apps and Links**: Pick any app of the TV from a searchable list *(ADB)*, or send a web address such as a YouTube video to the TV.
-- **Wake TV**: Turn on a TV you've connected to before with Wake-on-LAN, if it supports that.
+- **Power On and Off**: The power button also turns on a sleeping TV you've connected to before with Wake-on-LAN, if it supports that.
 - **TV Screenshot** *(ADB)*: Capture the TV's screen, then copy it or save it to a file. Playing video usually appears black.
 - **TV Input Routing**: Dedicated dialog for switching HDMI sources, with smart support for multi-device setups (e.g., controlling TV inputs while connected to a streaming box).
 - **Desktop Integration**: Full MPRIS support for controlling playback from your desktop's media widgets, lock screen, and notifications.
@@ -56,7 +56,7 @@ A GTK-based remote control for Android TV devices. Pair with a PIN like Google's
 | **M** | Mute |
 | **+** or **.** | Volume Up |
 | **-** or **,** | Volume Down |
-| **Delete** | Power — *Long Press for Power Menu* |
+| **Delete** | Power on/off — *Long Press for Power Menu* |
 | **C** | Captions/Subtitles |
 | **T** | TV Input (Switch HDMI source) |
 | **F** | Search (YouTube) |
@@ -66,7 +66,6 @@ A GTK-based remote control for Android TV devices. Pair with a PIN like Google's
 | **L** | Open Link |
 | **B** | Touchpad |
 | **P** | Take Screenshot |
-| **U** | Wake TV |
 
 Rewind, Fast Forward, Stop, Channel Up/Down, TV Guide, Info, Settings and the red, green, yellow and blue keys have no default shortcut; assign one under **More Keys** in Preferences.
 
