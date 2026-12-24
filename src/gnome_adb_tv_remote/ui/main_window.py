@@ -50,7 +50,7 @@ from .shortcuts import (  # noqa: E402
 from .remote_panel import RemotePanel  # noqa: E402
 from .info_dialog import InfoDialog  # noqa: E402
 from .apps_dialog import AppsDialog  # noqa: E402
-from .link_dialog import LinkDialog  # noqa: E402
+from .link_dialog import LinkDialog, web_address  # noqa: E402
 from .tv_remote_dialog import TvRemoteDialog  # noqa: E402
 from .screenshot_dialog import ScreenshotDialog  # noqa: E402
 from .touchpad import Touchpad  # noqa: E402
@@ -924,14 +924,30 @@ class MainWindow(Adw.ApplicationWindow):
         threading.Thread(target=worker, name="list-apps", daemon=True).start()
 
     def _on_open_link(self, *_args) -> None:
-        def on_open(url: str) -> None:
-            connection = self._remote_client or self._adb
-            if connection:
-                self._run_on_tv(lambda: connection.open_link(url), _("The TV couldn't open the link"))
-            else:
-                self._toast(_("Device is not connected."))
+        LinkDialog(self._open_link).present(self)
 
-        LinkDialog(on_open).present(self)
+    def _open_link(self, url: str) -> bool:
+        """Open a web address on the TV; returns whether one is connected."""
+        connection = self._remote_client or self._adb
+        if not connection:
+            self._toast(_("Device is not connected."))
+            return False
+        self._run_on_tv(lambda: connection.open_link(url), _("The TV couldn't open the link"))
+        return True
+
+    def _paste_link(self) -> None:
+        """Open the web address in the clipboard on the TV."""
+        def on_read(clipboard: Gdk.Clipboard, result: Gio.AsyncResult) -> None:
+            try:
+                url = web_address(clipboard.read_text_finish(result) or "")
+            except GLib.Error:
+                url = None  # no text in the clipboard
+            if not url:
+                self._toast(_("There is no link in the clipboard"))
+            elif self._open_link(url):
+                self._toast(_("Opening the link on the TV…"))
+
+        self.get_clipboard().read_text_async(None, on_read)
 
     def _run_on_tv(self, command: Callable[[], None], error_text: str) -> None:
         """Run a blocking command in the background; show error_text if it fails."""
@@ -1558,7 +1574,15 @@ class MainWindow(Adw.ApplicationWindow):
         # Ignore keyboard shortcuts if scrcpy is not ready, except the window's own
         # and Power, which wakes the TV
         scrcpy = self._scrcpy
-        if not scrcpy or not scrcpy.connected:
+        ready = bool(scrcpy and scrcpy.connected)
+        typing = ready and self._remote_panel.keyboard_focused
+        if not typing and lower_keyval == Gdk.KEY_v and state & _COMMAND_MODIFIERS == Gdk.ModifierType.CONTROL_MASK:
+            self._held_keyval = keyval
+            if not repeat:
+                self._paste_link()
+            return True
+
+        if not ready:
             if state & _COMMAND_MODIFIERS:
                 return False
             if (self._key_map.get(keyval) or self._key_map.get(lower_keyval)) == "KEYCODE_POWER":
@@ -1568,7 +1592,6 @@ class MainWindow(Adw.ApplicationWindow):
                 return True
             return self._run_window_action(keyval, repeat=repeat)
 
-        typing = self._remote_panel.keyboard_focused
         if state & _COMMAND_MODIFIERS:
             if typing and state & Gdk.ModifierType.CONTROL_MASK and lower_keyval == Gdk.KEY_v:
                 self._paste_clipboard()

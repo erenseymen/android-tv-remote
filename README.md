@@ -65,6 +65,7 @@ A GTK-based remote control for Android TV devices. Pair with a PIN like Google's
 | **V** | Switch to the next TV |
 | **O** | Open App |
 | **L** | Open Link |
+| **Ctrl+V** | Open the link in the clipboard on the TV — *while typing on the TV, paste the text* |
 | **B** | Touchpad |
 | **P** | Take Screenshot |
 
