@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: TV Remote\n"
 "Report-Msgid-Bugs-To: https://github.com/erenseymen/android-tv-remote/issues\n"
-"POT-Creation-Date: 2026-12-25 01:59+0300\n"
+"POT-Creation-Date: 2026-12-25 02:57+0300\n"
 "PO-Revision-Date: 2026-12-23 04:49+0300\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -88,6 +88,9 @@ msgstr "ADB"
 
 msgid "Control"
 msgstr "Steuerung"
+
+msgid "The TV closed the connection"
+msgstr "Der Fernseher hat die Verbindung geschlossen"
 
 msgid "Authorize this computer on the TV, then retry."
 msgstr "Lassen Sie diesen Computer auf dem Fernseher zu und versuchen Sie es erneut."
