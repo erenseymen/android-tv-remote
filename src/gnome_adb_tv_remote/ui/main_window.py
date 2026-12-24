@@ -53,7 +53,7 @@ from .apps_dialog import AppsDialog  # noqa: E402
 from .link_dialog import LinkDialog  # noqa: E402
 from .tv_remote_dialog import TvRemoteDialog  # noqa: E402
 from .screenshot_dialog import ScreenshotDialog  # noqa: E402
-from .touchpad_dialog import Touchpad, TouchpadDialog  # noqa: E402
+from .touchpad import Touchpad  # noqa: E402
 from .input_device_dialog import InputDeviceDialog  # noqa: E402
 from .pin_pairing import PinPairingFlow, remote_client_name  # noqa: E402
 from .input_support import load_input_support, save_input_support  # noqa: E402
@@ -69,6 +69,10 @@ _COMMAND_MODIFIERS = (
     Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK
     | Gdk.ModifierType.SUPER_MASK | Gdk.ModifierType.META_MASK
 )
+
+_MIN_WIDTH, _MIN_HEIGHT = 350, 680  # keeps all controls visible
+_TOUCHPAD_WIDTH = 420  # what an open touchpad adds to the window
+_TOUCHPAD_MARGIN = 8
 
 
 class _Connection(NamedTuple):
@@ -131,7 +135,7 @@ class MainWindow(Adw.ApplicationWindow):
         self._preferences_dialog: PreferencesDialog | None = None
         self._info_dialog: InfoDialog | None = None
         self._tv_remote_dialog: TvRemoteDialog | None = None
-        self._touchpad_dialog: TouchpadDialog | None = None
+        self._touchpad_open: bool = False  # next to the remote in a normal window; full screen always shows it
         self._tv_device_info: DeviceInfo | None = None
         self._tv_scrcpy_required: bool = False  # True when TV scrcpy is needed but not yet connected
         self._ip_discovery_in_progress: bool = False  # Flag to prevent reconnect loop during IP discovery
@@ -166,10 +170,11 @@ class MainWindow(Adw.ApplicationWindow):
         width = self._settings.get_int("window-width")
         height = self._settings.get_int("window-height")
         self.set_default_size(width, height)
-        self._windowed_size = (width, height)  # size to return to from full screen
+        self._windowed_size = (width, height)  # size to return to from full screen or maximized
+        self._is_windowed = True  # neither full screen nor maximized
         
         # Set minimum window size to ensure all controls remain visible
-        self.set_size_request(350, 680)
+        self.set_size_request(_MIN_WIDTH, _MIN_HEIGHT)
         if self._settings.get_boolean("window-is-maximized"):
             self.maximize()
 
@@ -233,6 +238,8 @@ class MainWindow(Adw.ApplicationWindow):
 
             if not is_maximized:
                 width = self.get_width()
+                if self._touchpad_open:
+                    width -= _TOUCHPAD_WIDTH  # the next start opens without it
                 height = self.get_height()
                 self._settings.set_int("window-width", width)
                 self._settings.set_int("window-height", height)
@@ -363,19 +370,36 @@ class MainWindow(Adw.ApplicationWindow):
         self._reconnect_banner.connect("button-clicked", self._on_reconnect_clicked)
         toolbar_view.add_top_bar(self._reconnect_banner)
 
-        # Content: the remote, with a touchpad next to it in full screen
+        # Content: the remote, with a touchpad next to it when opened or in full screen
         self._remote_panel = RemotePanel()
+        self._remote_panel.set_hexpand(True)
         self._touchpad = Touchpad()
-        self._touchpad.set_margin_top(8)
-        self._touchpad.set_margin_bottom(8)
-        self._touchpad.set_margin_start(8)
-        self._touchpad.set_margin_end(8)
-        self._touchpad.set_visible(False)
-        content = Gtk.Box(homogeneous=True)
-        content.append(self._remote_panel)
-        content.append(self._touchpad)
-        toolbar_view.set_content(content)
-        self.connect("notify::fullscreened", self._on_fullscreen_changed)
+        self._touchpad_close_btn = Gtk.Button(
+            icon_name="window-close-symbolic",
+            tooltip_text=_("Close Touchpad"),
+            action_name="win.touchpad",
+            halign=Gtk.Align.END,
+            valign=Gtk.Align.START,
+            margin_top=6,
+            margin_end=6,
+            focus_on_click=False,
+        )
+        self._touchpad_close_btn.add_css_class("flat")
+        self._touchpad_close_btn.add_css_class("circular")
+        self._touchpad_pane = Gtk.Overlay(
+            child=self._touchpad,
+            margin_top=_TOUCHPAD_MARGIN,
+            margin_bottom=_TOUCHPAD_MARGIN,
+            margin_end=_TOUCHPAD_MARGIN,
+            visible=False,
+        )
+        self._touchpad_pane.add_overlay(self._touchpad_close_btn)
+        self._content = Gtk.Box()
+        self._content.append(self._remote_panel)
+        self._content.append(self._touchpad_pane)
+        toolbar_view.set_content(self._content)
+        self.connect("notify::fullscreened", self._on_window_state_changed)
+        self.connect("notify::maximized", self._on_window_state_changed)
 
         # Keyboard shortcuts controller
         # Use CAPTURE phase to catch keys before they're consumed by focused widgets
@@ -384,7 +408,7 @@ class MainWindow(Adw.ApplicationWindow):
         key_controller.connect("key-pressed", self._on_key_pressed)
         key_controller.connect("key-released", self._on_key_released)
         self.add_controller(key_controller)
-        # A key released in another window, e.g. the touchpad, is not held here anymore
+        # A key released in another window is not held here anymore
         self.connect("notify::is-active", lambda *_: setattr(self, "_held_keyval", None))
 
         self._set_connected(False)
@@ -629,7 +653,7 @@ class MainWindow(Adw.ApplicationWindow):
         self._switch_action.connect("activate", lambda _a, ip: self._switch_device(ip.get_string()))
         self.add_action(self._switch_action)
 
-        self._touchpad_action = Gio.SimpleAction.new("touchpad", None)
+        self._touchpad_action = Gio.SimpleAction.new_stateful("touchpad", None, GLib.Variant("b", False))
         self._touchpad_action.connect("activate", self._on_touchpad)
         self.add_action(self._touchpad_action)
         self._screenshot_action = Gio.SimpleAction.new("screenshot", None)
@@ -727,6 +751,9 @@ class MainWindow(Adw.ApplicationWindow):
             self._on_remote_connect_success_ui(connection.ip, connection.input)
 
     def _on_touchpad(self, *_args) -> None:
+        if self._touchpad_open:
+            self._set_touchpad_open(False)
+            return
         if self._remote_client:
             self._toast(_("The touchpad needs an ADB connection."))
             return
@@ -736,36 +763,62 @@ class MainWindow(Adw.ApplicationWindow):
         if not self._scrcpy.has_mouse:
             self._toast(_("This TV doesn't allow a virtual mouse."))
             return
-        if not self._touchpad_dialog:
-            dialog = TouchpadDialog(self, self._scrcpy)
-            dialog.connect("close-request", lambda *_: setattr(self, "_touchpad_dialog", None))
-            self._touchpad_dialog = dialog
-        self._touchpad_dialog.present()
+        self._set_touchpad_open(True)
 
-    def _on_fullscreen_changed(self, *_args) -> None:
-        if self.is_fullscreen():
+    def _set_touchpad_open(self, is_open: bool) -> None:
+        """Open or close the touchpad next to the remote; the remote keeps its size."""
+        if is_open == self._touchpad_open:
+            return
+        self._touchpad_open = is_open
+        change = _TOUCHPAD_WIDTH if is_open else -_TOUCHPAD_WIDTH
+        if self._is_windowed:
+            width, height = self.get_default_size()
+            self.set_default_size(width + change, height)
+        else:
+            width, height = self._windowed_size
+            self._windowed_size = (width + change, height)
+        self._update_touchpad()
+
+    def _on_window_state_changed(self, *_args) -> None:
+        was_windowed = self._is_windowed
+        self._is_windowed = not self.is_fullscreen() and not self.is_maximized()
+        if was_windowed and not self._is_windowed:
             self._windowed_size = self.get_default_size()
         self._update_touchpad()
-        if not self.is_fullscreen():
-            # The touchpad still took up space when the window shrank, which left
-            # it too wide. GTK ignores a new size until this change is handled.
+        if self._is_windowed and not was_windowed:
+            # The touchpad may have opened or closed meanwhile, which leaves the
+            # wrong size. GTK ignores a new size until this change is handled.
             GLib.idle_add(lambda: self.set_default_size(*self._windowed_size))
 
     def _update_touchpad(self) -> None:
-        """Show the touchpad next to the remote in full screen, if the TV supports it."""
+        """Show the touchpad if it is open or in full screen, and connect it to the TV."""
         scrcpy = self._scrcpy
+        fullscreen = self.is_fullscreen()
         usable = (
-            self.is_fullscreen()
-            and scrcpy is not None
+            scrcpy is not None
             and scrcpy is not self._remote_client
             and scrcpy.connected
             and scrcpy.has_mouse
         )
-        if usable and self._touchpad_dialog:
-            self._touchpad_dialog.close()  # the TV gets only one mouse
-        self._touchpad.attach(scrcpy if usable else None)
-        self._touchpad.set_visible(usable)
-        self._touchpad_action.set_enabled(bool(self._connected_ip) and not usable)
+        if self._touchpad_open and scrcpy and scrcpy.connected and not usable:
+            self._set_touchpad_open(False)  # now connected to a TV without mouse support
+            return
+        # An open touchpad stays while disconnected, so reconnecting doesn't resize the window
+        visible = self._touchpad_open or (fullscreen and usable)
+        self._touchpad.attach(scrcpy if usable and visible else None)
+        self._touchpad.set_sensitive(usable)
+        self._touchpad_pane.set_visible(visible)
+        self._touchpad_close_btn.set_visible(not fullscreen)
+        # In full screen or maximized, both get half of the window
+        self._content.set_homogeneous(not self._is_windowed)
+        self._touchpad_pane.set_hexpand(not self._is_windowed)
+        self._touchpad_pane.set_size_request(_TOUCHPAD_WIDTH - _TOUCHPAD_MARGIN if self._is_windowed else -1, -1)
+        extra_width = _TOUCHPAD_WIDTH if visible and self._is_windowed else 0
+        self.set_size_request(_MIN_WIDTH + extra_width, _MIN_HEIGHT)
+        self._touchpad_action.set_state(GLib.Variant("b", visible))
+        self._touchpad_action.set_enabled(
+            self._touchpad_open and not fullscreen or bool(self._connected_ip) and not visible
+        )
 
     def _on_open_app(self, *_args) -> None:
         adb, ip = self._adb, self._connected_ip
@@ -850,8 +903,6 @@ class MainWindow(Adw.ApplicationWindow):
             self._close_standby()
             self._scrcpy = self._remote_client = self._adb = None
             self._tv_scrcpy = self._tv_adb = None
-            if self._touchpad_dialog:
-                self._touchpad_dialog.close()
         self._switch_action.set_state(GLib.Variant("s", self._connected_ip or ""))
         self._update_touchpad()
         self._screenshot_action.set_enabled(connected)
