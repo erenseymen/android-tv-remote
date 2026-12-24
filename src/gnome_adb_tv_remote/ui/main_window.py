@@ -2592,7 +2592,7 @@ class MainWindow(Adw.ApplicationWindow):
             except Exception as e:
                 logger.debug(f"Failed to read the TV's log: {e}")
             ids = list(dict.fromkeys(ids + known_ids))
-            GLib.idle_add(open_url, youtube.find_url(media_info.title, media_info.artist, ids, channel=channel))
+            GLib.idle_add(open_url, youtube.find_url(media_info, ids, channel=channel))
 
         threading.Thread(target=worker, name="open-youtube", daemon=True).start()
 

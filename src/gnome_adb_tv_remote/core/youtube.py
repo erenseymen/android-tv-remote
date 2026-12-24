@@ -63,13 +63,16 @@ def _search_url(text: str, **filters: str) -> str:
     return "https://www.youtube.com/results?" + urlencode({"search_query": text, **filters})
 
 
-def _same(text: str, other: str) -> bool:
-    return " ".join(text.split()).casefold() == " ".join(other.split()).casefold()
+def _comparable(text: str) -> str:
+    return " ".join(text.split()).casefold()
+
+
+def _channel_name(video: VideoDetails) -> str:
+    return video.channel.removesuffix(" - Topic")  # YouTube's own channels for artists
 
 
 def find_url(
-    title: str,
-    artist: str | None,
+    playing: MediaInfo,
     video_ids: list[str],
     *,
     channel: bool = False,
@@ -78,26 +81,33 @@ def find_url(
     """The address of the playing video, or of its channel; otherwise of a search for it. Blocking.
 
     Args:
-        title: Title of the video, as reported by the TV.
-        artist: Name of the channel, or the artist of a song.
+        playing: What the TV reports. It joins the title, the channel (or artist) and the
+            album with commas, so with commas in the names they may be split wrongly here.
         video_ids: Videos that it may be, the likeliest first.
         channel: Whether to find the channel instead of the video.
         fetch: Gets the details of a video.
     """
+    title, artist = playing.title or "", playing.artist
+    # Compared as a whole, so it doesn't matter where it was split
+    text = _comparable(", ".join(filter(None, (title, artist, playing.album)))) + ","
     details: dict[str, VideoDetails] = {}
     for video_id in video_ids:
         try:
-            details[video_id] = fetch(video_id)
+            video = details[video_id] = fetch(video_id)
         except (OSError, ValueError, KeyError) as e:
             # E.g. videos that may not be embedded have no details
             logger.debug(f"No details of the video {video_id}: {e}")
             continue
-        if _same(details[video_id].title, title):
-            return details[video_id].channel_url if channel else video_url(video_id)
-    # The TV may show a translated title
-    for video_id, video in details.items():
-        if artist and _same(video.channel.removesuffix(" - Topic"), artist):
+        if text.startswith(_comparable(f"{video.title}, {_channel_name(video)}") + ","):
             return video.channel_url if channel else video_url(video_id)
+    # A song may have another artist than its channel, and the TV may show a translated title
+    for matches in (
+        lambda video: _comparable(video.title) == _comparable(title),
+        lambda video: f", {_comparable(_channel_name(video))}," in text,
+    ):
+        for video_id, video in details.items():
+            if matches(video):
+                return video.channel_url if channel else video_url(video_id)
     if channel and artist:
         return _search_url(artist, sp=_CHANNELS_ONLY)
     return _search_url(f"{title} {artist or ''}".strip())
