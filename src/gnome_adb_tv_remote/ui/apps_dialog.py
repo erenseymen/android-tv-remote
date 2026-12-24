@@ -48,16 +48,22 @@ class AppsDialog(Adw.Dialog):
         self,
         apps: list[TvApp],
         *,
+        pinned: list[str],
+        on_pinned_changed: Callable[[list[str]], None],
         on_reload: Callable[[], None],
         on_chosen: Callable[[TvApp], None],
     ) -> None:
         """
         Args:
             apps: The apps known so far; may be empty.
+            pinned: Packages of the apps to show at the top, in this order.
+            on_pinned_changed: Called with the new pinned packages.
             on_reload: Called to ask the TV again.
             on_chosen: Called with the app to open.
         """
         super().__init__(title=_("Open App on TV"), content_width=420, content_height=560)
+        self._pinned = list(pinned)
+        self._on_pinned_changed = on_pinned_changed
         self._on_reload = on_reload
         self._on_chosen = on_chosen
         self._apps: list[TvApp] = []  # as shown
@@ -155,22 +161,50 @@ class AppsDialog(Adw.Dialog):
         if matches and self._list.get_selected_row() not in matches:
             self._list.select_row(matches[0])
 
-    @staticmethod
-    def _create_row(app: TvApp) -> Adw.ActionRow:
+    def _create_row(self, app: TvApp) -> Adw.ActionRow:
         row = Adw.ActionRow(title=app.name, use_markup=False, activatable=True)
         if app.name != app.package:
             row.set_subtitle(app.package)
         row.app = app
+        pin_btn = Gtk.ToggleButton(
+            icon_name="view-pin-symbolic",
+            active=app.package in self._pinned,
+            valign=Gtk.Align.CENTER,
+            focus_on_click=False,  # keep typing in the search
+        )
+        pin_btn.add_css_class("flat")
+        pin_btn.add_css_class("circular")
+        self._update_pin_button(pin_btn)
+        pin_btn.connect("toggled", self._on_pin_toggled, app)
+        row.add_suffix(pin_btn)
         return row
+
+    @staticmethod
+    def _update_pin_button(button: Gtk.ToggleButton) -> None:
+        pinned = button.get_active()
+        button.set_tooltip_text(_("Unpin") if pinned else _("Pin to Top"))
+        if pinned:
+            button.remove_css_class("dim-label")
+        else:
+            button.add_css_class("dim-label")
+
+    def _on_pin_toggled(self, button: Gtk.ToggleButton, app: TvApp) -> None:
+        self._update_pin_button(button)
+        self._pinned = [package for package in self._pinned if package != app.package]
+        if button.get_active():
+            self._pinned.append(app.package)
+        self._list.invalidate_sort()
+        self._on_pinned_changed(list(self._pinned))
 
     def _matches(self, row: Adw.ActionRow) -> bool:
         return match_rank(row.app, self._search.get_text()) is not None
 
     def _compare(self, row: Adw.ActionRow, other: Adw.ActionRow, *_args) -> int:
-        """Sort the best matches of the search to the top, and equal ones by name."""
+        """Sort by how well the apps match the search, then the pinned ones first, then by name."""
         def key(app: TvApp) -> tuple:
             rank = match_rank(app, self._search.get_text())
-            return (4 if rank is None else rank, app.name.casefold(), app.component)
+            pin = self._pinned.index(app.package) if app.package in self._pinned else len(self._pinned)
+            return (4 if rank is None else rank, pin, app.name.casefold(), app.component)
 
         return (key(row.app) > key(other.app)) - (key(row.app) < key(other.app))
 

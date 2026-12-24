@@ -57,7 +57,7 @@ from .touchpad import Touchpad  # noqa: E402
 from .input_device_dialog import InputDeviceDialog  # noqa: E402
 from .pin_pairing import PinPairingFlow, remote_client_name  # noqa: E402
 from .input_support import load_input_support, save_input_support  # noqa: E402
-from .saved_apps import load_apps, save_apps  # noqa: E402
+from .saved_apps import load_apps, load_pinned, save_apps, save_pinned  # noqa: E402
 from ..core.mpris_service import MprisService  # noqa: E402
 from ..core.tv_apps import TvApp, list_apps  # noqa: E402
 from ..core import wol  # noqa: E402
@@ -867,6 +867,8 @@ class MainWindow(Adw.ApplicationWindow):
         apps = load_apps(self._settings, device_id)
         dialog = AppsDialog(
             apps,
+            pinned=load_pinned(self._settings, device_id, ip),
+            on_pinned_changed=lambda packages: save_pinned(self._settings, device_id, packages),
             on_reload=lambda: self._fetch_apps(adb, device_id),
             on_chosen=lambda app: self._run_on_tv(
                 lambda: adb.launch_app(app.component), _("Could not open {app}").format(app=app.name)

@@ -31,6 +31,11 @@
       <summary>Known apps per TV</summary>
       <description>JSON object mapping a TV's MAC address (or IP address if unknown) to its apps as [name, component] pairs. Shown until the TV has reported its current apps.</description>
     </key>
+    <key name="tv-pinned-apps" type="s">
+      <default>'{}'</default>
+      <summary>Pinned apps per TV</summary>
+      <description>JSON object mapping a TV's MAC address (or IP address if unknown) to the packages of the apps shown at the top of its app list.</description>
+    </key>
     <key name="keyboard-shortcuts" type="s">
       <default>'{}'</default>
       <summary>Custom keyboard shortcuts</summary>

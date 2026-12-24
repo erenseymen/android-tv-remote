@@ -28,7 +28,7 @@ A GTK-based remote control for Android TV devices. Pair with a PIN like Google's
     - **Media Control**: Play/Pause, Previous/Next track with automatic status synchronization.
 - **Multiple TVs**: Switch between the TVs you've used from the menu next to **Manage devices** or with the **V** key; each one remembers whether it uses PIN pairing or ADB. Switching between a streaming box and the TV that its Input button controls is instant, as both stay connected.
 - **Touchpad** *(ADB)*: Control a real mouse pointer on the TV: drag to move, click to select, right-click to go back, scroll with two fingers or the wheel. Opens next to the remote, and stays open for the next start. Not available on some older TVs (e.g. Android 8).
-- **Open Apps and Links**: Pick any app of the TV from a searchable list *(ADB)* with the app grid button in the header bar; the list opens right away, as it is kept and updated once when the app connects to the TV. Or send a web address such as a YouTube video to the TV.
+- **Open Apps and Links**: Pick any app of the TV from a searchable list *(ADB)* with the app grid button in the header bar; the list opens right away, as it is kept and updated once when the app connects to the TV. Pin your favorites to keep them at the top. Or send a web address such as a YouTube video to the TV.
 - **Power On and Off**: The power button also turns on a sleeping TV you've connected to before with Wake-on-LAN, if it supports that.
 - **TV Screenshot** *(ADB)*: Capture the TV's screen, then copy it or save it to a file. Playing video usually appears black.
 - **TV Input Routing**: Dedicated dialog for switching HDMI sources, with smart support for multi-device setups (e.g., controlling TV inputs while connected to a streaming box).
