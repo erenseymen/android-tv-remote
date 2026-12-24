@@ -20,7 +20,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 gi.require_version("Gdk", "4.0")
 
-from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
 from ..core.i18n import _  # noqa: E402
 from ..core.adb_client import AdbAuthRequiredError, AdbConnectError, AdbTcpClient, DeviceInfo  # noqa: E402
@@ -135,7 +135,7 @@ class MainWindow(Adw.ApplicationWindow):
         self._preferences_dialog: PreferencesDialog | None = None
         self._info_dialog: InfoDialog | None = None
         self._tv_remote_dialog: TvRemoteDialog | None = None
-        self._touchpad_open: bool = False  # next to the remote in a normal window; full screen always shows it
+        self._touchpad_open: bool = False  # next to the remote
         self._tv_device_info: DeviceInfo | None = None
         self._tv_scrcpy_required: bool = False  # True when TV scrcpy is needed but not yet connected
         self._ip_discovery_in_progress: bool = False  # Flag to prevent reconnect loop during IP discovery
@@ -170,8 +170,8 @@ class MainWindow(Adw.ApplicationWindow):
         width = self._settings.get_int("window-width")
         height = self._settings.get_int("window-height")
         self.set_default_size(width, height)
-        self._windowed_size = (width, height)  # size to return to from full screen or maximized
-        self._is_windowed = True  # neither full screen nor maximized
+        self._windowed_size = (width, height)  # size to return to from maximized
+        self._is_windowed = True  # not maximized, nor made full screen by the window manager
         
         # Set minimum window size to ensure all controls remain visible
         self.set_size_request(_MIN_WIDTH, _MIN_HEIGHT)
@@ -232,7 +232,7 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _on_close_request(self, *_args) -> bool:
         """Save window state before closing."""
-        # Full screen is not remembered; keep the size saved before it
+        # The window manager can still make it full screen; keep the size saved before that
         if not self.is_fullscreen():
             is_maximized = self.is_maximized()
 
@@ -281,17 +281,12 @@ class MainWindow(Adw.ApplicationWindow):
             (_("Open Link…"), "open-link"),
             (_("Touchpad"), "touchpad"),
             (_("Take Screenshot"), "screenshot"),
-            (_("Full Screen"), "fullscreen"),
             (_("Wake TV"), "wake"),
         ):
             item = Gio.MenuItem.new(label, f"win.{action}")
             if shortcuts[action]:
                 item.set_attribute_value("accel", GLib.Variant("s", shortcuts[action][0]))
             self._tools_menu.append_item(item)
-
-        keys = get_action_tooltip("fullscreen", self._settings)
-        text = _("Leave full screen")
-        self._leave_fullscreen_btn.set_tooltip_text(f"{text}: {keys}" if keys else text)
 
     def _build_ui(self) -> None:
         self._toast_overlay = Adw.ToastOverlay()
@@ -361,16 +356,12 @@ class MainWindow(Adw.ApplicationWindow):
         tools_btn.set_tooltip_text(_("More"))
         header.pack_end(tools_btn)
 
-        self._leave_fullscreen_btn = Gtk.Button(icon_name="view-restore-symbolic", action_name="win.fullscreen")
-        self.bind_property("fullscreened", self._leave_fullscreen_btn, "visible", GObject.BindingFlags.SYNC_CREATE)
-        header.pack_end(self._leave_fullscreen_btn)
-
         # Offers to reconnect while disconnected
         self._reconnect_banner = Adw.Banner(title=_("Not connected"), button_label=_("Reconnect"))
         self._reconnect_banner.connect("button-clicked", self._on_reconnect_clicked)
         toolbar_view.add_top_bar(self._reconnect_banner)
 
-        # Content: the remote, with a touchpad next to it when opened or in full screen
+        # Content: the remote, with a touchpad next to it when opened
         self._remote_panel = RemotePanel()
         self._remote_panel.set_hexpand(True)
         self._touchpad = Touchpad()
@@ -666,7 +657,6 @@ class MainWindow(Adw.ApplicationWindow):
             action = Gio.SimpleAction.new(name, None)
             action.connect("activate", handler)
             self.add_action(action)
-        self.add_action(Gio.PropertyAction.new("fullscreen", self, "fullscreened"))
 
     def _update_wake_action(self) -> None:
         self.lookup_action("wake").set_enabled(not self._connected_ip and bool(self._last_device_mac()))
@@ -794,9 +784,8 @@ class MainWindow(Adw.ApplicationWindow):
             GLib.idle_add(lambda: self.set_default_size(*self._windowed_size))
 
     def _update_touchpad(self) -> None:
-        """Show the touchpad if it is open or in full screen, and connect it to the TV."""
+        """Show the touchpad if it is open, and connect it to the TV."""
         scrcpy = self._scrcpy
-        fullscreen = self.is_fullscreen()
         usable = (
             scrcpy is not None
             and scrcpy is not self._remote_client
@@ -810,19 +799,17 @@ class MainWindow(Adw.ApplicationWindow):
             self._set_touchpad_open(True)  # back on a TV with mouse support
             return
         # An open touchpad stays while disconnected, so reconnecting doesn't resize the window
-        visible = self._touchpad_open or (fullscreen and usable)
+        visible = self._touchpad_open
         self._touchpad.attach(scrcpy if usable and visible else None)
         self._touchpad.set_sensitive(usable)
         self._touchpad_pane.set_visible(visible)
-        self._touchpad_close_btn.set_visible(not fullscreen)
-        # In full screen or maximized, both get half of the window
+        # When maximized, both get half of the window
         self._content.set_homogeneous(not self._is_windowed)
         self._touchpad_pane.set_hexpand(not self._is_windowed)
         self._touchpad_pane.set_size_request(_TOUCHPAD_WIDTH - _TOUCHPAD_MARGIN if self._is_windowed else -1, -1)
         extra_width = _TOUCHPAD_WIDTH if visible and self._is_windowed else 0
         self.set_size_request(_MIN_WIDTH + extra_width, _MIN_HEIGHT)
         self._touchpad_action.set_state(GLib.Variant("b", visible))
-        self._touchpad_action.set_enabled(not (fullscreen and usable))  # always shown then
 
     def _on_open_app(self, *_args) -> None:
         adb, ip = self._adb, self._connected_ip

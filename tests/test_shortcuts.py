@@ -56,7 +56,7 @@ def test_chosen_key_wins_over_the_default_of_another_action():
 def test_window_action_keys():
     keys = load_window_action_keys(_settings({"wake": ["F5"], "touchpad": []}))
     assert keys[Gdk.KEY_F5] == "wake"
-    assert keys[Gdk.KEY_F11] == "fullscreen"
+    assert keys[Gdk.KEY_p] == "screenshot"
     assert "touchpad" not in keys.values()
 
 
