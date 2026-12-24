@@ -25,7 +25,9 @@ from .shortcuts import (  # noqa: E402
     is_default,
     load_shortcuts,
     main_key_name,
+    matching_keys,
     save_shortcuts,
+    search_rank,
     set_keys,
     shortcut_labels,
 )
@@ -38,6 +40,10 @@ _CSS = """
     font-size: 0.9em;
     background-color: color-mix(in srgb, currentColor 8%, transparent);
     box-shadow: inset 0 -2px color-mix(in srgb, currentColor 12%, transparent);
+}
+.keycap.found {
+    background-color: var(--accent-bg-color);
+    color: var(--accent-fg-color);
 }
 """
 
@@ -53,7 +59,7 @@ class _ShortcutRow(Adw.ActionRow):
 
     def __init__(self, action: str, on_reset: Callable[[str], None]) -> None:
         super().__init__(title=GLib.markup_escape_text(_(ACTION_LABELS[action])), activatable=True)
-        self._action = action
+        self.action = action
         self._reset_btn = Gtk.Button(
             icon_name="edit-undo-symbolic", valign=Gtk.Align.CENTER, tooltip_text=_("Reset to default")
         )
@@ -64,19 +70,24 @@ class _ShortcutRow(Adw.ActionRow):
         self.add_suffix(self._keys)
         self.add_suffix(Gtk.Image(icon_name="go-next-symbolic"))
 
-    def show_keys(self, key_names: list[str]) -> None:
+    def show_keys(self, key_names: list[str], query: str = "") -> None:
+        """Show the keys, with those that match the search highlighted."""
         while child := self._keys.get_first_child():
             self._keys.remove(child)
-        labels = shortcut_labels(self._action, key_names)
+        found = [get_key_display_name(key) for key in matching_keys(key_names, query)]
+        # With the found ones that are normally left out
+        labels = list(dict.fromkeys(shortcut_labels(self.action, key_names) + found))
         for text in labels:
             keycap = Gtk.Label(label=text)
             keycap.add_css_class("keycap")
+            if text in found:
+                keycap.add_css_class("found")
             self._keys.append(keycap)
         if not labels:
             unset = Gtk.Label(label=_("Not set"))
             unset.add_css_class("dim-label")
             self._keys.append(unset)
-        self._reset_btn.set_visible(not is_default(self._action, key_names))
+        self._reset_btn.set_visible(not is_default(self.action, key_names))
 
 
 class _CaptureDialog(Adw.AlertDialog):
@@ -192,7 +203,7 @@ class _ActionPage(Adw.NavigationPage):
 
 
 class ShortcutsPage(Adw.PreferencesPage):
-    """All actions with their keys, by category."""
+    """All actions with their keys, by category, and a search for both."""
 
     def __init__(self, dialog: Adw.PreferencesDialog, settings: Gio.Settings, on_change: Callable[[], None]) -> None:
         super().__init__(
@@ -213,6 +224,29 @@ class ShortcutsPage(Adw.PreferencesPage):
             Gdk.Display.get_default(), css_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
         )
 
+        self._search = Gtk.SearchEntry(placeholder_text=_("Search by action or key"))
+        self._search.set_key_capture_widget(self)  # just start typing
+        self._search.connect("changed", lambda *_: self._on_search_changed())
+        self._search.connect("activate", self._on_search_activated)
+        self._search.connect("stop-search", self._on_search_stopped)
+        search_group = Adw.PreferencesGroup()
+        search_group.add(self._search)
+        self.add(search_group)
+
+        # While searching, one list replaces the categories, with the best match first
+        self._results = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
+        self._results.add_css_class("boxed-list")
+        self._results.set_filter_func(lambda row: self._rank(row) is not None)
+        self._results.set_sort_func(self._compare_results)
+        self._no_results = Adw.StatusPage(title=_("No Shortcuts Found"), icon_name="system-search-symbolic")
+        self._no_results.add_css_class("compact")
+        self._results_group = Adw.PreferencesGroup(visible=False)
+        self._results_group.add(self._results)
+        self._results_group.add(self._no_results)
+        self.add(self._results_group)
+        self._result_rows: list[_ShortcutRow] = []
+        self._category_groups: list[Adw.PreferencesGroup] = []
+
         for category, actions in ACTION_CATEGORIES.items():
             group = Adw.PreferencesGroup(title=GLib.markup_escape_text(_(category)))
             for action in actions:
@@ -220,7 +254,12 @@ class ShortcutsPage(Adw.PreferencesPage):
                 row.connect("activated", self._on_row_activated, action)
                 group.add(row)
                 self._rows[action] = row
+                result = _ShortcutRow(action, on_reset=self.reset)
+                result.connect("activated", self._on_row_activated, action)
+                self._result_rows.append(result)
+                self._results.append(result)
             self.add(group)
+            self._category_groups.append(group)
 
         self._reset_all_group = Adw.PreferencesGroup()
         reset_all_row = Adw.ButtonRow(title=_("Reset All Shortcuts…"))
@@ -229,13 +268,71 @@ class ShortcutsPage(Adw.PreferencesPage):
         self._reset_all_group.add(reset_all_row)
         self.add(self._reset_all_group)
         self._refresh()
+        # The dialog is used again the next time
+        dialog.connect("closed", lambda *_: self._search.set_text(""))
 
     def _refresh(self) -> None:
         for action, row in self._rows.items():
             row.show_keys(self.shortcuts[action])
-        self._reset_all_group.set_visible(not all(is_default(a, k) for a, k in self.shortcuts.items()))
+        self._refresh_search()
         if self._action_page:
             self._action_page.refresh()
+
+    def focus_search(self) -> None:
+        self._search.grab_focus()
+
+    def _refresh_search(self) -> None:
+        """Show the results of the search, or the categories if there is none."""
+        query = self._search.get_text().strip()
+        for group in self._category_groups:
+            group.set_visible(not query)
+        self._results_group.set_visible(bool(query))
+        customized = not all(is_default(a, k) for a, k in self.shortcuts.items())
+        self._reset_all_group.set_visible(customized and not query)
+        if not query:
+            return
+        for row in self._result_rows:
+            row.show_keys(self.shortcuts[row.action], query)
+        self._results.invalidate_filter()
+        self._results.invalidate_sort()
+        found = self._best_result() is not None
+        self._results.set_visible(found)
+        self._no_results.set_visible(not found)
+
+    def _rank(self, row: _ShortcutRow) -> int | None:
+        return search_rank(_(ACTION_LABELS[row.action]), self.shortcuts[row.action], self._search.get_text())
+
+    def _compare_results(self, row: _ShortcutRow, other: _ShortcutRow, *_args) -> int:
+        """Best match first; equal ones stay in the order of the categories."""
+        def key(result: _ShortcutRow) -> tuple[int, int]:
+            rank = self._rank(result)
+            return (5 if rank is None else rank, self._result_rows.index(result))
+
+        return (key(row) > key(other)) - (key(row) < key(other))
+
+    def _best_result(self) -> _ShortcutRow | None:
+        row = self._results.get_row_at_index(0)
+        return row if self._rank(row) is not None else None
+
+    def _on_search_changed(self) -> None:
+        entry = self._search.get_delegate()
+        if self._search.get_text() and self._search.get_mapped() and not entry.has_focus():
+            # Typed with the focus on a row, which is hidden now
+            entry.grab_focus_without_selecting()
+            self._search.set_position(-1)
+        self._refresh_search()
+        self.scroll_to_top()
+
+    def _on_search_activated(self, *_args) -> None:
+        if self._search.get_text().strip() and (row := self._best_result()):
+            row.activate()
+
+    def _on_search_stopped(self, *_args) -> None:
+        """Escape clears the search first, then closes the dialog."""
+        if self._search.get_text():
+            self._search.set_text("")
+        else:
+            self._dialog.close()
 
     def _save(self) -> None:
         save_shortcuts(self._settings, self.shortcuts)

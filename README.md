@@ -33,7 +33,7 @@ A GTK-based remote control for Android TV devices. Pair with a PIN like Google's
 - **TV Screenshot** *(ADB)*: Capture the TV's screen, then copy it or save it to a file. Playing video usually appears black.
 - **TV Input Routing**: Dedicated dialog for switching HDMI sources, with smart support for multi-device setups (e.g., controlling TV inputs while connected to a streaming box).
 - **Desktop Integration**: Full MPRIS support for controlling playback from your desktop's media widgets, lock screen, and notifications.
-- **Customizable Shortcuts**: All keyboard shortcuts are fully configurable in Preferences.
+- **Customizable Shortcuts**: All keyboard shortcuts are fully configurable in Preferences; search them by action or by key.
 - **Languages**: English, Brazilian Portuguese, Chinese (Simplified), French, German, Italian, Polish, Russian, Spanish and Turkish. [Corrections and new languages](CONTRIBUTING.md#translations) are welcome.
 
 ## Keyboard Shortcuts

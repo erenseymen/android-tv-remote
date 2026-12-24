@@ -19,11 +19,25 @@ class PreferencesDialog(Adw.PreferencesDialog):
     """Preferences dialog: connection, Input button and keyboard shortcuts."""
 
     def __init__(self, parent: Gtk.Window) -> None:
-        super().__init__(title=_("Preferences"), search_enabled=True, content_width=560, content_height=640)
+        super().__init__(title=_("Preferences"), content_width=560, content_height=640)
         self._parent = parent
         self._settings = Gio.Settings.new("io.github.erenseymen.android-tv-remote")
         self.add(self._build_general_page())
-        self.add(ShortcutsPage(self, self._settings, on_change=parent.reload_shortcuts))
+        # Has its own search, as the dialog's can't find keys
+        self._shortcuts_page = ShortcutsPage(self, self._settings, on_change=parent.reload_shortcuts)
+        self.add(self._shortcuts_page)
+
+        shortcut = Gtk.ShortcutController(scope=Gtk.ShortcutScope.MANAGED)
+        shortcut.add_shortcut(Gtk.Shortcut.new(
+            Gtk.ShortcutTrigger.parse_string("<Control>f"), Gtk.CallbackAction.new(self._on_find)
+        ))
+        self.add_controller(shortcut)
+
+    def _on_find(self, *_args) -> bool:
+        self.pop_subpage()
+        self.set_visible_page(self._shortcuts_page)
+        self._shortcuts_page.focus_search()
+        return True
 
     def _update_input_row(self) -> None:
         tv_ip = self._settings.get_string("tv-ip").strip()

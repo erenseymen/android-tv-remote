@@ -15,6 +15,7 @@ gi.require_version("Gdk", "4.0")
 from gi.repository import Gdk, Gio  # noqa: E402
 
 from ..core.i18n import N_  # noqa: E402
+from .ui_utils import search_key  # noqa: E402
 
 
 # Default keyboard shortcuts mapping: action -> list of Gdk key names
@@ -236,6 +237,37 @@ def shortcut_labels(action: str, key_names: list[str]) -> list[str]:
     defaults = DEFAULT_SHORTCUTS.get(action, [])
     names = [k for k in key_names if not (k.startswith("KP_") and k in defaults)]
     return list(dict.fromkeys(get_key_display_name(k) for k in names or key_names))
+
+
+def matching_keys(key_names: list[str], query: str) -> list[str]:
+    """The keys whose name starts with the search, or only the key itself if there is one, e.g. S and not Space."""
+    query = search_key(query.strip())
+    if not query:
+        return []
+
+    def names(key: str) -> list[str]:
+        """What a key can be searched by, e.g. "Num 8", "8" and "KP_8"."""
+        shown = get_key_display_name(key)
+        return [search_key(name) for name in (shown, shown.removeprefix("Num "), key, main_key_name(key))]
+
+    exact = [key for key in key_names if query in names(key)]
+    return exact or [key for key in key_names if any(name.startswith(query) for name in names(key))]
+
+
+def search_rank(label: str, key_names: list[str], query: str) -> int | None:
+    """How well an action matches a search for its name or keys, 0 being the best; None if it doesn't."""
+    keys = matching_keys(key_names, query)
+    query = search_key(query.strip())
+    label = search_key(label)
+    if any(query in (search_key(get_key_display_name(key)), search_key(key)) for key in keys):
+        return 0
+    if label.startswith(query):
+        return 1
+    if keys:
+        return 2
+    if f" {query}" in label:
+        return 3
+    return 4 if query in label else None
 
 
 def format_shortcuts(action: str, key_names: list[str]) -> str:

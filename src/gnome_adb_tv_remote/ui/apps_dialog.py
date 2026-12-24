@@ -20,6 +20,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, Graphene, Gtk, Pango  # noqa: E40
 
 from ..core.i18n import _  # noqa: E402
 from ..core.tv_apps import TvApp  # noqa: E402
+from .ui_utils import search_key  # noqa: E402
 
 
 _CSS = """
@@ -35,15 +36,10 @@ _ARROWS = {  # key: (steps to the right, steps down)
 }
 
 
-def _search_key(text: str) -> str:
-    """Text to compare in searches: ignores case, also of the Turkish i's."""
-    return text.replace("İ", "i").replace("ı", "i").casefold()
-
-
 def match_rank(app: TvApp, query: str) -> int | None:
     """How well an app matches the search, 0 being the best; None if it doesn't."""
-    query = _search_key(query.strip())
-    name = _search_key(app.name)
+    query = search_key(query.strip())
+    name = search_key(app.name)
     if name.startswith(query):
         return 0
     if f" {query}" in name:

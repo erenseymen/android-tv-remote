@@ -84,3 +84,8 @@ def flash_button(button: Gtk.Button, duration_ms: int = 150) -> None:
         return False  # Don't repeat
 
     GLib.timeout_add(duration_ms, remove_flash)
+
+
+def search_key(text: str) -> str:
+    """Text to compare in searches: ignores case, also of the Turkish i's."""
+    return text.replace("İ", "i").replace("ı", "i").casefold()

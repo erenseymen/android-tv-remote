@@ -8,6 +8,7 @@ pytest.importorskip("gi")
 from gi.repository import Gdk  # noqa: E402
 
 from gnome_adb_tv_remote.ui.shortcuts import (  # noqa: E402
+    ACTION_LABELS,
     DEFAULT_SHORTCUTS,
     all_key_names,
     find_action,
@@ -16,6 +17,8 @@ from gnome_adb_tv_remote.ui.shortcuts import (  # noqa: E402
     is_default,
     load_shortcuts,
     load_window_action_keys,
+    matching_keys,
+    search_rank,
     set_keys,
 )
 
@@ -66,3 +69,28 @@ def test_labels():
     assert format_shortcuts("dpad-up", ["KP_Up", "KP_8"]) == "Num 8"
     names = ("scedilla", "slash", "Page_Up", "F5", "idotless", "Idotabove", "KP_Divide", "comma")
     assert [get_key_display_name(n) for n in names] == ["Ş", "/", "Page Up", "F5", "ı", "I", "Num /", ","]
+
+
+def _search(query):
+    ranks = {action: search_rank(ACTION_LABELS[action], keys, query) for action, keys in DEFAULT_SHORTCUTS.items()}
+    return sorted((a for a in ranks if ranks[a] is not None), key=lambda a: ranks[a])
+
+
+def test_search_finds_actions_by_key():
+    for query, action in {
+        "o": "open-app", "O": "open-app", "esc": "back", "escape": "back", "space": "play-pause", "del": "power",
+        "enter": "dpad-center", "tab": "focus-keyboard", "num 8": "dpad-up", "8": "dpad-up", "↑": "dpad-up",
+        "-": "volume-down", ",": "volume-down", "i": "menu", "ı": "menu",
+    }.items():
+        assert _search(query)[0] == action, query
+
+
+def test_search_finds_actions_by_name():
+    assert _search("volume") == ["volume-up", "volume-down"]
+    assert _search("nothing like this") == []
+
+
+def test_matching_keys_prefer_the_key_itself():
+    assert matching_keys(["s", "space"], "s") == ["s"]
+    assert matching_keys(["s", "space"], "sp") == ["space"]
+    assert matching_keys(["s"], " ") == []
