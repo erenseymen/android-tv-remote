@@ -13,11 +13,26 @@ import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 gi.require_version("Gdk", "4.0")
+gi.require_version("Graphene", "1.0")
+gi.require_version("Pango", "1.0")
 
-from gi.repository import Adw, Gdk, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, Gio, GLib, Graphene, Gtk, Pango  # noqa: E402
 
 from ..core.i18n import _  # noqa: E402
 from ..core.tv_apps import TvApp  # noqa: E402
+
+
+_CSS = """
+button.app-chip { border-radius: 999px; padding: 4px 14px; font-weight: normal; }
+button.app-chip.selected { background-color: var(--accent-bg-color); color: var(--accent-fg-color); }
+"""
+
+_ARROWS = {  # key: (steps to the right, steps down)
+    Gdk.KEY_Up: (0, -1), Gdk.KEY_KP_Up: (0, -1),
+    Gdk.KEY_Down: (0, 1), Gdk.KEY_KP_Down: (0, 1),
+    Gdk.KEY_Left: (-1, 0), Gdk.KEY_KP_Left: (-1, 0),
+    Gdk.KEY_Right: (1, 0), Gdk.KEY_KP_Right: (1, 0),
+}
 
 
 def _search_key(text: str) -> str:
@@ -42,6 +57,7 @@ class AppsDialog(Adw.Dialog):
     """A searchable list of the TV's apps.
 
     Shows the known apps right away; the main window asks the TV and reports the result.
+    The pinned apps are chips above the list; a search looks for them in the list too.
     """
 
     def __init__(
@@ -68,7 +84,10 @@ class AppsDialog(Adw.Dialog):
         self._on_chosen = on_chosen
         self._apps: list[TvApp] = []  # as shown
         self._rows: dict[TvApp, Adw.ActionRow] = {}
+        self._chips: list[Gtk.Button] = []
+        self._selected: TvApp | None = None  # what Enter opens: a chip or a row
         self._build_ui()
+        self.connect("closed", lambda *_: [chip.menu.unparent() for chip in self._chips])
         if apps:
             self._show(apps)
 
@@ -102,14 +121,24 @@ class AppsDialog(Adw.Dialog):
                         width_request=32, height_request=32),
             "loading",
         )
+        css = Gtk.CssProvider()
+        css.load_from_string(_CSS)
+        Gtk.StyleContext.add_provider_for_display(
+            Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+        )
+        self._chip_box = Adw.WrapBox(child_spacing=6, line_spacing=6)
         self._list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.BROWSE, valign=Gtk.Align.START)
         self._list.add_css_class("boxed-list")
+        self._content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         for side in ("top", "bottom", "start", "end"):
-            getattr(self._list, f"set_margin_{side}")(12)
-        self._list.set_filter_func(self._matches)
+            getattr(self._content, f"set_margin_{side}")(12)
+        self._content.append(self._chip_box)
+        self._content.append(self._list)
+        self._list.set_filter_func(self._is_listed)
         self._list.set_sort_func(self._compare)
-        self._list.connect("row-activated", self._on_row_activated)
-        self._scroller = Gtk.ScrolledWindow(child=self._list, hscrollbar_policy=Gtk.PolicyType.NEVER)
+        self._list.connect("row-selected", self._on_row_selected)
+        self._list.connect("row-activated", lambda _list, row: self._choose(row.app))
+        self._scroller = Gtk.ScrolledWindow(child=self._content, hscrollbar_policy=Gtk.PolicyType.NEVER)
         self._stack.add_named(self._scroller, "list")
         self._stack.add_named(
             Adw.StatusPage(title=_("No Apps Found"), icon_name="system-search-symbolic"), "empty"
@@ -156,10 +185,100 @@ class AppsDialog(Adw.Dialog):
                 self._rows[app] = self._create_row(app)
                 self._list.append(self._rows[app])  # the list sorts it in
         self._apps = apps
-        matches = self._matching_rows()
-        self._stack.set_visible_child_name("list" if matches else "empty")
-        if matches and self._list.get_selected_row() not in matches:
-            self._list.select_row(matches[0])
+        self._refresh(self._selected)
+
+    def _refresh(self, selected: TvApp | None = None) -> None:
+        """Show the apps that match the search, with this one selected if it is among them."""
+        self._list.invalidate_sort()
+        self._list.invalidate_filter()
+        self._update_chips()
+        items = self._items()
+        self._chip_box.set_visible(not self._searching)
+        self._list.set_visible(len(items) > len(self._shown_chips))
+        self._stack.set_visible_child_name("list" if items else "empty")
+        self._select(next((item for item in items if item.app == selected), items[0] if items else None))
+
+    @property
+    def _searching(self) -> bool:
+        return bool(self._search.get_text().strip())
+
+    @property
+    def _shown_chips(self) -> list[Gtk.Button]:
+        return [] if self._searching else self._chips
+
+    def _items(self) -> list[Gtk.Widget]:
+        """The chips and rows on show, in order; each has its app as attribute."""
+        rows = (self._list.get_row_at_index(index) for index in range(len(self._rows)))
+        return [*self._shown_chips, *(row for row in rows if self._is_listed(row))]
+
+    def _select(self, item: Gtk.Widget | None) -> None:
+        self._selected = item.app if item else None
+        for chip in self._chips:
+            if chip is item:
+                chip.add_css_class("selected")
+            else:
+                chip.remove_css_class("selected")
+        row = item if isinstance(item, Gtk.ListBoxRow) else None
+        if self._list.get_selected_row() is not row:
+            self._list.select_row(row)
+
+    def _on_row_selected(self, _list: Gtk.ListBox, row: Adw.ActionRow | None) -> None:
+        if row and row.app != self._selected:
+            self._select(row)
+
+    def _update_chips(self) -> None:
+        """Make a chip for each pinned app that the TV has."""
+        by_package = {app.package: app for app in self._apps}
+        apps = [by_package[package] for package in self._pinned if package in by_package]
+        if apps == [chip.app for chip in self._chips]:
+            return
+        for chip in self._chips:
+            chip.menu.unparent()
+            self._chip_box.remove(chip)
+        self._chips = [self._create_chip(app) for app in apps]
+        for chip in self._chips:
+            self._chip_box.append(chip)
+
+    def _create_chip(self, app: TvApp) -> Gtk.Button:
+        chip = Gtk.Button(
+            child=Gtk.Label(label=app.name, ellipsize=Pango.EllipsizeMode.END, max_width_chars=30),
+            tooltip_text=_("Right-click to unpin"),
+            focus_on_click=False,  # keep typing in the search
+        )
+        chip.add_css_class("app-chip")
+        chip.app = app
+        chip.connect("clicked", lambda *_: self._choose(app))
+        chip.connect("notify::has-focus", lambda *_: chip.has_focus() and self._select(chip))
+
+        unpin = Gio.SimpleAction.new("unpin", None)
+        # Later, as this removes the chip together with the menu that is still closing
+        unpin.connect("activate", lambda *_: GLib.idle_add(self._unpin_chip, app))
+        group = Gio.SimpleActionGroup()
+        group.add_action(unpin)
+        chip.insert_action_group("chip", group)
+        menu = Gio.Menu()
+        menu.append(_("Unpin"), "chip.unpin")
+        chip.menu = Gtk.PopoverMenu.new_from_model(menu)
+        chip.menu.set_parent(chip)
+
+        def show_menu(gesture: Gtk.Gesture, *_args) -> None:
+            gesture.set_state(Gtk.EventSequenceState.CLAIMED)
+            chip.menu.popup()
+
+        right_click = Gtk.GestureClick(button=Gdk.BUTTON_SECONDARY)
+        right_click.connect("pressed", show_menu)
+        chip.add_controller(right_click)
+        long_press = Gtk.GestureLongPress(touch_only=True)
+        long_press.connect("pressed", show_menu)
+        chip.add_controller(long_press)
+        # Keyboard users: the Menu key / Shift+F10 opens the same menu
+        shortcut = Gtk.ShortcutController()
+        shortcut.add_shortcut(Gtk.Shortcut.new(
+            Gtk.ShortcutTrigger.parse_string("Menu|<Shift>F10"),
+            Gtk.CallbackAction.new(lambda *_: (chip.menu.popup(), True)[1]),
+        ))
+        chip.add_controller(shortcut)
+        return chip
 
     def _create_row(self, app: TvApp) -> Adw.ActionRow:
         row = Adw.ActionRow(title=app.name, use_markup=False, activatable=True)
@@ -177,6 +296,7 @@ class AppsDialog(Adw.Dialog):
         self._update_pin_button(pin_btn)
         pin_btn.connect("toggled", self._on_pin_toggled, app)
         row.add_suffix(pin_btn)
+        row.pin_btn = pin_btn
         return row
 
     @staticmethod
@@ -190,13 +310,27 @@ class AppsDialog(Adw.Dialog):
 
     def _on_pin_toggled(self, button: Gtk.ToggleButton, app: TvApp) -> None:
         self._update_pin_button(button)
+        self._set_pinned(app, button.get_active())
+
+    def _set_pinned(self, app: TvApp, pinned: bool) -> None:
+        if pinned == (app.package in self._pinned):
+            return
         self._pinned = [package for package in self._pinned if package != app.package]
-        if button.get_active():
+        if pinned:
             self._pinned.append(app.package)
-        self._list.invalidate_sort()
+        if app in self._rows:
+            self._rows[app].pin_btn.set_active(pinned)
+        self._refresh(self._selected)
         self._on_pinned_changed(list(self._pinned))
 
-    def _matches(self, row: Adw.ActionRow) -> bool:
+    def _unpin_chip(self, app: TvApp) -> bool:
+        self._set_pinned(app, False)
+        self._search.grab_focus()  # the menu had it
+        return False
+
+    def _is_listed(self, row: Adw.ActionRow) -> bool:
+        if not self._searching:
+            return row.app.package not in self._pinned  # the pinned ones are chips
         return match_rank(row.app, self._search.get_text()) is not None
 
     def _compare(self, row: Adw.ActionRow, other: Adw.ActionRow, *_args) -> int:
@@ -208,44 +342,59 @@ class AppsDialog(Adw.Dialog):
 
         return (key(row.app) > key(other.app)) - (key(row.app) < key(other.app))
 
-    def _matching_rows(self) -> list[Adw.ActionRow]:
-        """The rows on show, from top to bottom."""
-        rows = (self._list.get_row_at_index(index) for index in range(len(self._rows)))
-        return [row for row in rows if self._matches(row)]
-
     def _on_search_changed(self) -> None:
         """Show the matches with the best one selected."""
-        self._list.invalidate_sort()
-        self._list.invalidate_filter()
         if not self._apps:
             return  # still loading, or failed
-        matches = self._matching_rows()
-        self._stack.set_visible_child_name("list" if matches else "empty")
-        if matches:
-            self._list.select_row(matches[0])
-            self._scroller.get_vadjustment().set_value(0)
+        self._refresh()
+        self._scroller.get_vadjustment().set_value(0)
 
     def _on_search_key_pressed(self, _controller, keyval: int, _keycode: int, state: Gdk.ModifierType) -> bool:
-        """Move the selection with Up and Down while typing."""
-        step = {Gdk.KEY_Up: -1, Gdk.KEY_KP_Up: -1, Gdk.KEY_Down: 1, Gdk.KEY_KP_Down: 1}.get(keyval)
-        matches = self._matching_rows()
-        selected = self._list.get_selected_row()
-        if not step or state & Gtk.accelerator_get_default_mod_mask() or selected not in matches:
+        """Move the selection with the arrow keys while typing."""
+        items = self._items()
+        index = next((i for i, item in enumerate(items) if item.app == self._selected), None)
+        if keyval not in _ARROWS or state & Gtk.accelerator_get_default_mod_mask() or index is None:
             return False
-        row = matches[max(0, min(matches.index(selected) + step, len(matches) - 1))]
-        self._list.select_row(row)
-        found, bounds = row.compute_bounds(self._list)
-        if found:
-            margin = self._list.get_margin_top()
-            top = bounds.get_y() + margin
-            self._scroller.get_vadjustment().clamp_page(top - margin, top + bounds.get_height() + margin)
+        right, down = _ARROWS[keyval]
+        chips = self._shown_chips
+        if right:
+            if index >= len(chips) or self._search.get_text():
+                return False  # moves the text cursor
+            item = chips[max(0, min(index + right, len(chips) - 1))]
+        elif index < len(chips):
+            item = self._chip_line_neighbor(chips[index], down)
+            if not item:
+                item = items[len(chips)] if down > 0 and len(items) > len(chips) else chips[index]
+        elif index == len(chips) and down < 0 and chips:
+            last_line = self._bounds(chips[-1]).get_y()
+            item = next(chip for chip in chips if self._bounds(chip).get_y() == last_line)
+        else:
+            item = items[max(0, min(index + down, len(items) - 1))]
+        self._select(item)
+        bounds = self._bounds(item)
+        # The margins scroll into view too
+        self._scroller.get_vadjustment().clamp_page(bounds.get_y(), bounds.get_y() + bounds.get_height() + 24)
         return True
 
-    def _on_search_activated(self, *_args) -> None:
-        row = self._list.get_selected_row()
-        if row in self._matching_rows():
-            self._on_row_activated(self._list, row)
+    def _bounds(self, item: Gtk.Widget) -> Graphene.Rect:
+        """Position of a chip or row, relative to the content inside its margins."""
+        return item.compute_bounds(self._content)[1]
 
-    def _on_row_activated(self, _list: Gtk.ListBox, row: Adw.ActionRow) -> None:
+    def _chip_line_neighbor(self, chip: Gtk.Button, down: int) -> Gtk.Button | None:
+        """The nearest chip in the line below (down=1) or above (down=-1)."""
+        def center(item: Gtk.Button) -> float:
+            return self._bounds(item).get_x() + self._bounds(item).get_width() / 2
+
+        y = self._bounds(chip).get_y()
+        beyond = [c for c in self._chips if (self._bounds(c).get_y() - y) * down > 0]
+        return min(
+            beyond, key=lambda c: (abs(self._bounds(c).get_y() - y), abs(center(c) - center(chip))), default=None
+        )
+
+    def _on_search_activated(self, *_args) -> None:
+        if self._selected:
+            self._choose(self._selected)
+
+    def _choose(self, app: TvApp) -> None:
         self.close()
-        self._on_chosen(row.app)
+        self._on_chosen(app)
