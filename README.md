@@ -94,7 +94,7 @@ Works with most Android TV and Google TV devices, no developer options needed.
 2. Open **Manage devices**, scan the network and click **Connect** on your TV.
 3. Type the 6-character code shown on the TV. Pairing is only needed once.
 
-This uses the Android TV Remote protocol (ports 6466/6467). The Apps button, app list, now-playing info, touchpad, screenshots and Android version display need ADB.
+This uses the Android TV Remote protocol (ports 6466/6467). The Apps and Assistant buttons, app list, now-playing info, touchpad, screenshots and Android version display need ADB.
 
 ### Advanced setup: ADB
 

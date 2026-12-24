@@ -8,7 +8,7 @@ input area. Button presses are translated to ADB key events.
 
 from __future__ import annotations
 
-from typing import Callable
+from typing import Callable, Iterable
 
 import gi
 
@@ -26,7 +26,7 @@ from .ui_utils import create_icon, flash_button  # noqa: E402
 
 # CSS for compact button fonts and volume slider
 # Added for the whole display, as a widget's own provider doesn't reach its children
-_LINK_CSS = """
+_DISPLAY_CSS = """
 button.now-playing-link, button.now-playing-link:hover, button.now-playing-link:active {
     padding: 0;
     min-height: 0;
@@ -38,6 +38,15 @@ button.now-playing-link, button.now-playing-link:hover, button.now-playing-link:
 
 button.now-playing-link:hover label {
     text-decoration: underline;
+}
+
+/* Doesn't work with this device or connection; a click tells why */
+button.dimmed-button {
+    opacity: 0.4;
+}
+
+button.dimmed-button:hover {
+    opacity: 0.6;
 }
 """
 
@@ -152,14 +161,6 @@ button.remote-button label.caption {
     padding: 8px;
     margin-right: 4px;
 }
-
-.input-button-dimmed {
-    opacity: 0.5;
-}
-
-.input-button-dimmed:hover {
-    opacity: 0.7;
-}
 """
 
 
@@ -203,10 +204,10 @@ class RemotePanel(Gtk.Box):
         css_provider = Gtk.CssProvider()
         css_provider.load_from_data(BUTTON_CSS.encode())
         self.get_style_context().add_provider(css_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-        link_css = Gtk.CssProvider()
-        link_css.load_from_string(_LINK_CSS)
+        display_css = Gtk.CssProvider()
+        display_css.load_from_string(_DISPLAY_CSS)
         Gtk.StyleContext.add_provider_for_display(
-            Gdk.Display.get_default(), link_css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+            Gdk.Display.get_default(), display_css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
         )
 
         self._title = Adw.WindowTitle(title=_("Remote"), subtitle=_("Connect to a device to enable controls"))
@@ -239,6 +240,7 @@ class RemotePanel(Gtk.Box):
 
         # Map keycode -> button for visual feedback
         self._keycode_buttons: dict[str, Gtk.Button] = {}
+        self._adb_only_keycodes: set[str] = set()  # see set_adb_only_buttons
         # Map keycode -> shortcut label for updating shortcuts
         self._keycode_shortcut_labels: dict[str, Gtk.Label] = {}
         # Search button (special, sends text instead of keycode)
@@ -329,6 +331,21 @@ class RemotePanel(Gtk.Box):
         self._on_notifications = on_notifications
         self._on_long_press = on_long_press
 
+    def set_adb_only_buttons(self, keycodes: Iterable[str], settings: Gio.Settings) -> None:
+        """Fade the buttons that don't work without ADB; none if it is connected.
+
+        They stay clickable, to tell why.
+        """
+        self._adb_only_keycodes = set(keycodes)
+        for keycode, btn in self._keycode_buttons.items():
+            if keycode == "KEYCODE_TV_INPUT":
+                continue  # see set_input_button_dimmed
+            if keycode in self._adb_only_keycodes:
+                btn.add_css_class("dimmed-button")
+            else:
+                btn.remove_css_class("dimmed-button")
+        self.update_tooltips(settings)
+
     def update_tooltips(self, settings: Gio.Settings) -> None:
         """Update button shortcut labels based on current keyboard shortcuts."""
         from .shortcuts import get_action_tooltip
@@ -393,25 +410,27 @@ class RemotePanel(Gtk.Box):
             # Standard buttons and Media buttons
             if action:
                 shortcut_text = get_action_tooltip(action, settings)
+                # Get action name for tooltip prefix
+                action_names = {
+                    "back": _("Back"),
+                    "home": _("Home"),
+                    "menu": _("Menu"),
+                    "apps": _("Apps"),
+                    "assistant": _("Assistant"),
+                    "captions": _("Subtitles"),
+                    "tv-input": _("Input"),
+                    "previous": _("Prev"),
+                    "play-pause": _("Play/Pause"),
+                    "next": _("Next"),
+                }
+                tooltip = action_names.get(action, action.replace("-", " ").title())
                 if shortcut_text:
                     # Cache the shortcut
                     self._cached_shortcuts[action] = shortcut_text
-                    
-                    # Get action name for tooltip prefix
-                    action_names = {
-                        "back": _("Back"),
-                        "home": _("Home"),
-                        "menu": _("Menu"),
-                        "apps": _("Apps"),
-                        "assistant": _("Assistant"),
-                        "captions": _("Subtitles"),
-                        "tv-input": _("Input"),
-                        "previous": _("Prev"),
-                        "play-pause": _("Play/Pause"),
-                        "next": _("Next"),
-                    }
-                    action_name = action_names.get(action, action.replace("-", " ").title())
-                    btn.set_tooltip_text(f"{action_name}: {shortcut_text}")
+                    tooltip += f": {shortcut_text}"
+                if keycode in self._adb_only_keycodes:
+                    tooltip += "\n" + _("Needs an ADB connection")
+                btn.set_tooltip_text(tooltip)
             
             # Keep shortcut label hidden for all buttons
             if keycode in self._keycode_shortcut_labels:
@@ -1217,9 +1236,9 @@ class RemotePanel(Gtk.Box):
         btn = self._keycode_buttons.get("KEYCODE_TV_INPUT")
         if btn:
             if dimmed and not self._input_target:
-                btn.add_css_class("input-button-dimmed")
+                btn.add_css_class("dimmed-button")
             else:
-                btn.remove_css_class("input-button-dimmed")
+                btn.remove_css_class("dimmed-button")
         self._refresh_input_tooltip()
 
     def set_input_target(self, name: str | None, *, status: str | None = None) -> None:

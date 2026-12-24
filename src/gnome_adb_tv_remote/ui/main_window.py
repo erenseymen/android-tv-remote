@@ -22,7 +22,7 @@ gi.require_version("Gdk", "4.0")
 
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
-from ..core.i18n import _  # noqa: E402
+from ..core.i18n import N_, _  # noqa: E402
 from ..core.adb_client import AdbAuthRequiredError, AdbConnectError, AdbTcpClient, DeviceInfo, MediaInfo  # noqa: E402
 from ..core.scanner import SubnetScanner, HostFound  # noqa: E402
 from ..core.network_info import get_ipv4_interface_networks  # noqa: E402
@@ -70,6 +70,12 @@ _COMMAND_MODIFIERS = (
     Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK
     | Gdk.ModifierType.SUPER_MASK | Gdk.ModifierType.META_MASK
 )
+
+# Keys that a TV's remote service (PIN pairing) ignores, and what to tell then
+_ADB_ONLY_KEYS = {
+    "KEYCODE_ALL_APPS": N_("The Apps button needs an ADB connection."),
+    "KEYCODE_ASSIST": N_("The Assistant button needs an ADB connection."),
+}
 
 _MIN_WIDTH, _MIN_HEIGHT = 350, 680  # keeps all controls visible
 _TOUCHPAD_WIDTH = 420  # what an open touchpad adds to the window
@@ -283,7 +289,10 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _update_open_app_tooltip(self) -> None:
         keys = get_action_tooltip("open-app", self._settings)
-        self._open_app_btn.set_tooltip_text(_("Open App") + (f": {keys}" if keys else ""))
+        tooltip = _("Open App") + (f": {keys}" if keys else "")
+        if self._remote_client:
+            tooltip += "\n" + _("Needs an ADB connection")
+        self._open_app_btn.set_tooltip_text(tooltip)
 
     def _update_switch_tooltip(self) -> None:
         keys = get_action_tooltip("switch-tv", self._settings)
@@ -1061,6 +1070,7 @@ class MainWindow(Adw.ApplicationWindow):
         self._screenshot_action.set_enabled(connected)
         self.lookup_action("open-app").set_enabled(connected)
         self.lookup_action("open-link").set_enabled(connected)
+        self._update_adb_only_buttons()
         self._update_power_button()
         self._update_reconnect_banner()
         if self._device_dialog:
@@ -1794,9 +1804,7 @@ class MainWindow(Adw.ApplicationWindow):
                 return False
             self._last_repeat_time = now
 
-        # The TV's remote service ignores KEYCODE_ALL_APPS.
-        if keycode == "KEYCODE_ALL_APPS" and scrcpy is self._remote_client:
-            self._toast(_("The Apps button needs an ADB connection."))
+        if self._refuse_adb_only_key(keycode):
             return
 
         try:
@@ -1831,6 +1839,22 @@ class MainWindow(Adw.ApplicationWindow):
             logger.error(f"scrcpy keyevent failed: {e}")
             self._toast(_("Failed to send command to TV."))
 
+    def _refuse_adb_only_key(self, keycode: str) -> bool:
+        """Tell the user if this key doesn't work with the current connection."""
+        if keycode not in _ADB_ONLY_KEYS or not self._remote_client:
+            return False
+        self._toast(_(_ADB_ONLY_KEYS[keycode]))
+        return True
+
+    def _update_adb_only_buttons(self) -> None:
+        """Fade the buttons that don't work over PIN pairing."""
+        self._remote_panel.set_adb_only_buttons(_ADB_ONLY_KEYS if self._remote_client else (), self._settings)
+        if self._remote_client:
+            self._open_app_btn.add_css_class("dimmed-button")
+        else:
+            self._open_app_btn.remove_css_class("dimmed-button")
+        self._update_open_app_tooltip()
+
     def _on_remote_long_press(self, keycode: str) -> None:
         """Send a long-press event to the device using scrcpy-server.
         
@@ -1842,6 +1866,8 @@ class MainWindow(Adw.ApplicationWindow):
         scrcpy = self._scrcpy
         if not scrcpy or not scrcpy.connected:
             self._toast(_("Device is not connected."))
+            return
+        if self._refuse_adb_only_key(keycode):
             return
 
         def worker():
