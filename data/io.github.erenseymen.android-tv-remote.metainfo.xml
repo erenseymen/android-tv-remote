@@ -85,6 +85,26 @@
   </recommends>
   
   <releases>
+    <release version="1.3.0" date="2026-12-25">
+      <description translate="no">
+        <p>This update adds a touchpad, an app list and translations, and makes connections more reliable:</p>
+        <ul>
+          <li>Move a mouse pointer on the TV with the touchpad next to the remote</li>
+          <li>Open any app on the TV, and pin your favorites to the top of the list</li>
+          <li>Open links on the TV, also by pressing Ctrl+V</li>
+          <li>Open the YouTube video or channel playing on the TV on your computer</li>
+          <li>Take screenshots of the TV</li>
+          <li>Switch quickly between several TVs</li>
+          <li>Turn on a sleeping TV with the power button (Wake-on-LAN)</li>
+          <li>Several shortcuts per action, and new ones for rewind, channel, color and other keys</li>
+          <li>Type any character, such as ş or Cyrillic letters</li>
+          <li>Available in nine more languages</li>
+          <li>Dropped ADB connections are retried automatically, and TVs that don't run scrcpy-server can be controlled too</li>
+          <li>Fixed starting scrcpy-server when the system's scrcpy has another version (non-Flatpak packages)</li>
+          <li>Fixed the volume getting out of sync, and the volume and play/pause controls of the desktop</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.2.0" date="2026-12-22">
       <description translate="no">
         <p>This update adds PIN pairing and fixes media controls on newer Android versions:</p>
