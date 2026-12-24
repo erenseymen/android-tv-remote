@@ -57,6 +57,7 @@ def test_window_action_keys():
     keys = load_window_action_keys(_settings({"open-app": ["F5"], "touchpad": []}))
     assert keys[Gdk.KEY_F5] == "open-app"
     assert keys[Gdk.KEY_p] == "screenshot"
+    assert keys[Gdk.KEY_v] == "switch-tv"
     assert "touchpad" not in keys.values()
 
 

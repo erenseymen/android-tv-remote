@@ -26,7 +26,7 @@ A GTK-based remote control for Android TV devices. Pair with a PIN like Google's
 - **Premium Interface Dashboard**: Modern GTK4/Libadwaita design featuring:
     - **Dynamic Dash**: A real-time "Now Playing" dashboard with glassmorphism effects and gradients.
     - **Media Control**: Play/Pause, Previous/Next track with automatic status synchronization.
-- **Multiple TVs**: Switch between the TVs you've used from the menu next to **Manage devices**; each one remembers whether it uses PIN pairing or ADB. Switching between a streaming box and the TV that its Input button controls is instant, as both stay connected.
+- **Multiple TVs**: Switch between the TVs you've used from the menu next to **Manage devices** or with the **V** key; each one remembers whether it uses PIN pairing or ADB. Switching between a streaming box and the TV that its Input button controls is instant, as both stay connected.
 - **Touchpad** *(ADB)*: Control a real mouse pointer on the TV: drag to move, click to select, right-click to go back, scroll with two fingers or the wheel. Opens next to the remote, and stays open for the next start. Not available on some older TVs (e.g. Android 8).
 - **Open Apps and Links**: Pick any app of the TV from a searchable list *(ADB)*, or send a web address such as a YouTube video to the TV.
 - **Power On and Off**: The power button also turns on a sleeping TV you've connected to before with Wake-on-LAN, if it supports that.
@@ -62,6 +62,7 @@ A GTK-based remote control for Android TV devices. Pair with a PIN like Google's
 | **F** | Search (YouTube) |
 | **Tab** | Focus Keyboard (Input text directly) |
 | **N** | Notifications |
+| **V** | Switch to the next TV |
 | **O** | Open App |
 | **L** | Open Link |
 | **B** | Touchpad |

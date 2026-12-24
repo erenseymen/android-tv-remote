@@ -131,6 +131,7 @@ class MainWindow(Adw.ApplicationWindow):
         # connected device, so switching back is instant
         self._standby: _Connection | None = None
         self._connect_thread: threading.Thread | None = None
+        self._switch_ip: str | None = None  # TV the user switched to, until one is connected
         self._connecting_ip: str | None = None  # known device that _connect_thread is for
         self._connect_silent: bool = False
         self._device_dialog: DeviceDialog | None = None
@@ -266,7 +267,13 @@ class MainWindow(Adw.ApplicationWindow):
         # Update button tooltips
         if hasattr(self, "_remote_panel"):
             self._remote_panel.update_tooltips(self._settings)
+        if hasattr(self, "_devices_btn"):
+            self._update_switch_tooltip()
         self._update_power_button()
+
+    def _update_switch_tooltip(self) -> None:
+        keys = get_action_tooltip("switch-tv", self._settings)
+        self._devices_btn.set_dropdown_tooltip(_("Switch TV") + (f": {keys}" if keys else ""))
 
     def _update_power_button(self) -> None:
         """Say in the tooltip whether the button turns the TV on or off."""
@@ -307,11 +314,11 @@ class MainWindow(Adw.ApplicationWindow):
 
         # Devices button in top bar, with a menu to switch between known TVs
         self._devices_menu = Gio.Menu()
-        devices_btn = Adw.SplitButton(icon_name="video-display-symbolic", menu_model=self._devices_menu)
-        devices_btn.set_tooltip_text(_("Manage devices"))
-        devices_btn.set_dropdown_tooltip(_("Switch TV"))
-        devices_btn.connect("clicked", self._on_devices_clicked)
-        header.pack_start(devices_btn)
+        self._devices_btn = Adw.SplitButton(icon_name="video-display-symbolic", menu_model=self._devices_menu)
+        self._devices_btn.set_tooltip_text(_("Manage devices"))
+        self._update_switch_tooltip()
+        self._devices_btn.connect("clicked", self._on_devices_clicked)
+        header.pack_start(self._devices_btn)
 
         # Info button in top bar
         info_btn = Gtk.Button(icon_name="help-about-symbolic")
@@ -660,24 +667,45 @@ class MainWindow(Adw.ApplicationWindow):
         self._screenshot_action = Gio.SimpleAction.new("screenshot", None)
         self._screenshot_action.connect("activate", self._on_screenshot)
         self.add_action(self._screenshot_action)
-        for name, handler in (("open-app", self._on_open_app), ("open-link", self._on_open_link)):
+        for name, handler in (
+            ("open-app", self._on_open_app),
+            ("open-link", self._on_open_link),
+            ("switch-tv", self._on_switch_tv),
+        ):
             action = Gio.SimpleAction.new(name, None)
             action.connect("activate", handler)
             self.add_action(action)
 
+    def _known_tvs(self) -> list[dict]:
+        """The TVs to switch between: those with a name or that were connected before."""
+        # Unpaired TVs from a scan have at most a model
+        return [
+            d for d in self._load_stored_devices()
+            if d.get("ip") and (d.get("device_name") or d.get("protocol"))
+        ]
+
     def _update_devices_menu(self) -> None:
-        """List the known TVs: those with a name or that were connected before."""
+        """List the known TVs."""
         self._devices_menu.remove_all()
-        for device in self._load_stored_devices():
-            ip = device.get("ip")
+        for device in self._known_tvs():
+            ip = device["ip"]
             name = device.get("device_name") or device.get("model")
-            # Unpaired TVs from a scan have at most a model
-            if not ip or not (device.get("device_name") or device.get("protocol")):
-                continue
             item = Gio.MenuItem.new((name or ip).replace("_", "__"), None)
             item.set_action_and_target_value("win.switch-device", GLib.Variant("s", ip))
             self._devices_menu.append_item(item)
         self._update_power_button()
+
+    def _on_switch_tv(self, *_args) -> None:
+        """Switch to the next TV in the devices menu, and from the last to the first."""
+        ips = [d["ip"] for d in self._known_tvs()]
+        # After a failed switch, go on from the TV that didn't answer
+        current = self._connected_ip or self._switch_ip or self._settings.get_string("last-connected-ip")
+        start = ips.index(current) + 1 if current in ips else 0
+        next_ip = next((ip for ip in ips[start:] + ips[:start] if ip != current), None)
+        if next_ip:
+            self._switch_device(next_ip)
+        else:
+            self._toast(_("There is no other TV to switch to."))
 
     def _switch_device(self, ip: str) -> None:
         """Connect to another known TV, the way it was connected last time."""
@@ -686,6 +714,7 @@ class MainWindow(Adw.ApplicationWindow):
         if self._connect_thread:
             self._toast(_("Already connecting…"))
             return
+        self._switch_ip = ip
 
         def connect() -> None:
             device = next((d for d in self._load_stored_devices() if d.get("ip") == ip), {})
@@ -925,6 +954,8 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _set_connected(self, connected: bool, ip: str | None = None, *, scrcpy_ready: bool = False) -> None:
         self._connected_ip = ip if connected else None
+        if connected:
+            self._switch_ip = None
         self._tv_off = False
         # Only enable buttons when scrcpy is ready
         self._remote_panel.set_sensitive(connected and scrcpy_ready)
