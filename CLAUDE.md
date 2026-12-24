@@ -4,7 +4,7 @@
 - `flatpak-builder --install --force-clean build-dir flatpak/io.github.erenseymen.android-tv-remote.yml` - local build, installs as branch `master` next to Flathub `stable`
 - `flatpak run --branch=master io.github.erenseymen.android-tv-remote` - run the local build (`--branch` is required while both are installed)
 - `python3 -m pytest tests` - unit tests; `tests/conftest.py` stubs the modules host Python lacks (`rsa`, `keystore`)
-- `po/update.sh` - after changing UI texts: refresh the template and all translations, then fill in the new entries in `po/*.po`
+- `po/update.sh` - after changing UI texts: refresh the template and all translations, then fill in the new entries in `po/*.po`; `build-and-run.sh` runs it too. Line numbers are only in the `.pot`, which git ignores
 - Try source changes without rebuilding: `flatpak run --command=python3 --filesystem=$PWD:ro --env=PYTHONPATH=$PWD/src io.github.erenseymen.android-tv-remote//master <script>`
 - UI scripts: drive the real `MainWindow` with `GSETTINGS_BACKEND=memory`, another application id and `Gio.ApplicationFlags.NON_UNIQUE`, so a running app and its settings stay untouched
 - Real key presses without touching the desktop: run the script in `XDG_RUNTIME_DIR=$(mktemp -d) dbus-run-session -- mutter --headless --wayland --virtual-monitor 1280x1000 -- python3 <script>` and send keys with `org.gnome.Mutter.RemoteDesktop` (`NotifyKeyboardKeysym`). Without its own `XDG_RUNTIME_DIR`, the session's document portal unmounts the desktop's `/run/user/<uid>/doc`, and Flatpak apps no longer start

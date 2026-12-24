@@ -37,9 +37,9 @@ The app follows the language of your desktop. The translations are in `po/`, one
 
 - **Fix a translation**: edit `po/<language>.po` with a text editor or [Poedit](https://poedit.net/).
 - **Add a language**: add its code to `po/LINGUAS` and run `po/update.sh`; it creates `po/<language>.po`.
-- **After changing texts in the code**: wrap them in `_()`, list new files in `po/POTFILES`, and run `po/update.sh`.
+- **After changing texts in the code**: wrap them in `_()`, list new files in `po/POTFILES`, and run `po/update.sh`. `build-and-run.sh` also runs it.
 
-`po/update.sh` needs `gettext` and also checks the files. Keep placeholders such as `{ip}` unchanged, and keep button labels short: the window can be only 350 pixels wide.
+`po/update.sh` needs `gettext` and also checks the files. The template (`.pot`) with the line numbers is generated and not in git. Keep placeholders such as `{ip}` unchanged, and keep button labels short: the window can be only 350 pixels wide.
 
 To try a language, run `flatpak run --branch=master --env=LANGUAGE=de io.github.erenseymen.android-tv-remote`. Flatpak installs only the languages of your system; add others with `flatpak config --set extra-languages de` and `flatpak update`.
 

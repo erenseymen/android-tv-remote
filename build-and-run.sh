@@ -21,6 +21,13 @@ if [[ ! -f "${MANIFEST}" ]]; then
   exit 1
 fi
 
+if command -v xgettext >/dev/null 2>&1; then
+  echo "==> Updating translations"
+  "${ROOT_DIR}/po/update.sh"
+else
+  echo "Warning: gettext is not installed, so the translations are not updated." >&2
+fi
+
 echo "==> Building Flatpak (${APP_ID})"
 flatpak-builder --install --force-clean "${BUILD_DIR}" "${MANIFEST}"
 
