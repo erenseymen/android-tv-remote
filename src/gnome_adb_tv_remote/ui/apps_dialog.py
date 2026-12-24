@@ -30,12 +30,15 @@ def _search_key(text: str) -> str:
 
 
 class AppsDialog(Adw.Dialog):
-    """A searchable list of the TV's apps."""
+    """A searchable list of the TV's apps.
+
+    Shows the known apps right away and updates them once the TV has answered.
+    """
 
     def __init__(
         self,
         adb: AdbTcpClient,
-        apps: list[TvApp] | None,
+        apps: list[TvApp],
         *,
         on_loaded: Callable[[list[TvApp]], None],
         on_chosen: Callable[[TvApp], None],
@@ -43,7 +46,7 @@ class AppsDialog(Adw.Dialog):
         """
         Args:
             adb: Connection to the TV.
-            apps: The apps if already known, or None to ask the TV.
+            apps: The apps known from last time; may be empty.
             on_loaded: Called with the apps the TV has reported.
             on_chosen: Called with the app to open.
         """
@@ -51,19 +54,22 @@ class AppsDialog(Adw.Dialog):
         self._adb = adb
         self._on_loaded = on_loaded
         self._on_chosen = on_chosen
+        self._apps: list[TvApp] = []  # as shown
+        self._rows: dict[TvApp, Adw.ActionRow] = {}
         self._build_ui()
         if apps:
             self._show(apps)
-        else:
-            self._load()
+        self._load()
 
     def _build_ui(self) -> None:
         toolbar_view = Adw.ToolbarView()
-        self.set_child(toolbar_view)
+        self._toast_overlay = Adw.ToastOverlay(child=toolbar_view)
+        self.set_child(self._toast_overlay)
 
         header = Adw.HeaderBar()
         toolbar_view.add_top_bar(header)
-        self._reload_btn = Gtk.Button(icon_name="view-refresh-symbolic", tooltip_text=_("Reload"))
+        self._reload_btn = Gtk.Button(tooltip_text=_("Reload"))
+        self._set_loading(False)
         self._reload_btn.connect("clicked", lambda *_: self._load())
         header.pack_start(self._reload_btn)
 
@@ -99,13 +105,24 @@ class AppsDialog(Adw.Dialog):
         toolbar_view.set_content(self._stack)
         self.set_focus(self._search)
 
+    def _set_loading(self, loading: bool) -> None:
+        """Show a spinner in the reload button while the TV is being asked."""
+        self._reload_btn.set_sensitive(not loading)
+        if loading:
+            self._reload_btn.set_child(Gtk.Spinner(spinning=True))
+        else:
+            self._reload_btn.set_icon_name("view-refresh-symbolic")
+
     def _load(self) -> None:
-        self._reload_btn.set_sensitive(False)
-        self._stack.set_visible_child_name("loading")
+        """Ask the TV for its apps; the ones already shown stay usable meanwhile."""
+        known = self._apps
+        self._set_loading(True)
+        if not known:
+            self._stack.set_visible_child_name("loading")
 
         def worker() -> None:
             try:
-                apps = list_apps(self._adb)
+                apps = list_apps(self._adb, known)
             except Exception as e:
                 logger.warning(f"Could not list the apps: {e}")
                 GLib.idle_add(self._on_load_failed)
@@ -115,26 +132,39 @@ class AppsDialog(Adw.Dialog):
         threading.Thread(target=worker, name="list-apps", daemon=True).start()
 
     def _on_load_failed(self) -> bool:
-        self._reload_btn.set_sensitive(True)
-        self._stack.set_visible_child_name("error")
+        self._set_loading(False)
+        if self._apps:
+            self._toast_overlay.add_toast(Adw.Toast(title=_("Couldn't update the list of apps")))
+        else:
+            self._stack.set_visible_child_name("error")
         return False
 
     def _on_apps_listed(self, apps: list[TvApp]) -> bool:
+        self._set_loading(False)
         self._on_loaded(apps)
-        self._show(apps)
+        if apps != self._apps:
+            self._show(apps)
         return False
 
     def _show(self, apps: list[TvApp]) -> None:
-        self._reload_btn.set_sensitive(True)
-        self._list.remove_all()
-        for app in apps:
-            row = Adw.ActionRow(title=app.name, use_markup=False, activatable=True)
-            if app.name != app.package:
-                row.set_subtitle(app.package)
-            row.app = app
-            self._list.append(row)
+        """Show these apps; rows that don't change stay, and so do the focus and the scroll position."""
+        for app in set(self._apps) - set(apps):
+            self._list.remove(self._rows.pop(app))
+        for index, app in enumerate(apps):
+            if app not in self._rows:
+                self._rows[app] = self._create_row(app)
+                self._list.insert(self._rows[app], index)
+        self._apps = apps
         self._stack.set_visible_child_name("list")
         self._on_search_changed()
+
+    @staticmethod
+    def _create_row(app: TvApp) -> Adw.ActionRow:
+        row = Adw.ActionRow(title=app.name, use_markup=False, activatable=True)
+        if app.name != app.package:
+            row.set_subtitle(app.package)
+        row.app = app
+        return row
 
     def _matches(self, row: Adw.ActionRow) -> bool:
         query = _search_key(self._search.get_text().strip())

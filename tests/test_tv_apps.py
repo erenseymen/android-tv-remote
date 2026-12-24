@@ -1,4 +1,4 @@
-from gnome_adb_tv_remote.core.tv_apps import parse_app_names, parse_components
+from gnome_adb_tv_remote.core.tv_apps import TvApp, make_app_list, parse_app_names, parse_components
 
 
 def test_components_one_per_package():
@@ -34,3 +34,12 @@ def test_app_names():
         "com.example.long": "An app whose name is far too long",
         "com.bp.box": "İnat BOX",
     }
+
+
+def test_app_list_keeps_known_names():
+    known = [TvApp("Old Name", "com.a/.Main"), TvApp("Zebra", "com.b/.Main"), TvApp("Gone", "com.gone/.Main")]
+    assert make_app_list(["com.c/.Main", "com.b/.New", "com.a/.Main"], {"com.a": "New Name"}, known) == [
+        TvApp("com.c", "com.c/.Main"),
+        TvApp("New Name", "com.a/.Main"),
+        TvApp("Zebra", "com.b/.New"),
+    ]

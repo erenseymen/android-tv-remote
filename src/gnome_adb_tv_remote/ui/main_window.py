@@ -57,8 +57,8 @@ from .touchpad import Touchpad  # noqa: E402
 from .input_device_dialog import InputDeviceDialog  # noqa: E402
 from .pin_pairing import PinPairingFlow, remote_client_name  # noqa: E402
 from .input_support import load_input_support, save_input_support  # noqa: E402
+from .saved_apps import load_apps, save_apps  # noqa: E402
 from ..core.mpris_service import MprisService  # noqa: E402
-from ..core.tv_apps import TvApp  # noqa: E402
 from ..core import wol  # noqa: E402
 
 logger = logging.getLogger(__name__)
@@ -111,7 +111,6 @@ class MainWindow(Adw.ApplicationWindow):
         self._reconnect_timer: int | None = None
         self._waking = False  # the user asked to wake the TV, and it isn't on yet
         self._tv_off = False  # connected, but the TV's screen is off
-        self._apps: dict[str, list[TvApp]] = {}  # apps of each TV, by its IP address
         # Text of the connection status line; None when nothing is in progress
         self._status: str | None = _("Starting…")
         # When a held key was last sent again (see _on_remote_keyevent)
@@ -269,7 +268,13 @@ class MainWindow(Adw.ApplicationWindow):
             self._remote_panel.update_tooltips(self._settings)
         if hasattr(self, "_devices_btn"):
             self._update_switch_tooltip()
+        if hasattr(self, "_open_app_btn"):
+            self._update_open_app_tooltip()
         self._update_power_button()
+
+    def _update_open_app_tooltip(self) -> None:
+        keys = get_action_tooltip("open-app", self._settings)
+        self._open_app_btn.set_tooltip_text(_("Open App") + (f": {keys}" if keys else ""))
 
     def _update_switch_tooltip(self) -> None:
         keys = get_action_tooltip("switch-tv", self._settings)
@@ -291,7 +296,6 @@ class MainWindow(Adw.ApplicationWindow):
         shortcuts = load_shortcuts(self._settings)
         self._tools_menu.remove_all()
         for label, action in (
-            (_("Open App…"), "open-app"),
             (_("Open Link…"), "open-link"),
             (_("Touchpad"), "touchpad"),
             (_("Take Screenshot"), "screenshot"),
@@ -368,6 +372,10 @@ class MainWindow(Adw.ApplicationWindow):
         tools_btn = Gtk.MenuButton(icon_name="view-more-symbolic", menu_model=self._tools_menu)
         tools_btn.set_tooltip_text(_("More"))
         header.pack_end(tools_btn)
+
+        self._open_app_btn = Gtk.Button(icon_name="view-app-grid-symbolic", action_name="win.open-app")
+        self._update_open_app_tooltip()
+        header.pack_end(self._open_app_btn)
 
         # Offers to reconnect while disconnected
         self._reconnect_banner = Adw.Banner(title=_("Not connected"), button_label=_("Reconnect"))
@@ -849,10 +857,12 @@ class MainWindow(Adw.ApplicationWindow):
         if not adb:
             self._toast(_("Opening apps needs an ADB connection."))
             return
+        # The MAC address stays the same when the TV's IP address changes
+        device_id = self._device_mac(ip) or ip
         AppsDialog(
             adb,
-            self._apps.get(ip),
-            on_loaded=lambda apps: self._apps.update({ip: apps}),
+            load_apps(self._settings, device_id),
+            on_loaded=lambda apps: save_apps(self._settings, device_id, apps),
             on_chosen=lambda app: self._run_on_tv(
                 lambda: adb.launch_app(app.component), _("Could not open {app}").format(app=app.name)
             ),
@@ -880,7 +890,9 @@ class MainWindow(Adw.ApplicationWindow):
         threading.Thread(target=worker, name="tv-command", daemon=True).start()
 
     def _last_device_mac(self) -> str | None:
-        ip = self._settings.get_string("last-connected-ip")
+        return self._device_mac(self._settings.get_string("last-connected-ip"))
+
+    def _device_mac(self, ip: str) -> str | None:
         return next((d.get("mac") for d in self._load_stored_devices() if ip and d.get("ip") == ip), None)
 
     def _on_power(self) -> None:
@@ -1484,7 +1496,7 @@ class MainWindow(Adw.ApplicationWindow):
         lower_keyval = Gdk.keyval_to_lower(keyval)
         repeat = self._held_keyval == keyval
 
-        # Ignore keyboard shortcuts if scrcpy is not ready, except the More menu's
+        # Ignore keyboard shortcuts if scrcpy is not ready, except the window's own
         # and Power, which wakes the TV
         scrcpy = self._scrcpy
         if not scrcpy or not scrcpy.connected:
@@ -1560,7 +1572,7 @@ class MainWindow(Adw.ApplicationWindow):
         return False
     
     def _run_window_action(self, keyval: int, *, repeat: bool) -> bool:
-        """Run the More menu's action for this key, once per press; returns whether there is one."""
+        """Run the window's action for this key, once per press; returns whether there is one."""
         action = self._window_action_keys.get(keyval) or self._window_action_keys.get(Gdk.keyval_to_lower(keyval))
         if not action:
             return False

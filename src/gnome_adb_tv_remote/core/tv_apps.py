@@ -6,7 +6,10 @@ from __future__ import annotations
 
 import logging
 import re
+import threading
+from collections import defaultdict
 from dataclasses import dataclass
+from typing import Iterable
 
 from .adb_client import AdbTcpClient
 from .scrcpy_controller import ScrcpyServerController
@@ -15,6 +18,8 @@ logger = logging.getLogger(__name__)
 
 # Not named like the input server's file, which a new input connection kills
 _LISTER_PATH = "/data/local/tmp/tv-remote-app-list"
+# The listings of one TV share that file, so only one may run at a time
+_lister_locks: defaultdict[str, threading.Lock] = defaultdict(threading.Lock)
 
 
 @dataclass(frozen=True)
@@ -58,10 +63,21 @@ def parse_app_names(output: str) -> dict[str, str]:
     return names
 
 
-def list_apps(adb: AdbTcpClient) -> list[TvApp]:
+def make_app_list(components: list[str], names: dict[str, str], known: Iterable[TvApp] = ()) -> list[TvApp]:
+    """The apps sorted by name.
+
+    An app missing in names keeps its name from the known apps, or else gets its package's name.
+    """
+    names = {app.package: app.name for app in known} | names
+    apps = [TvApp(names.get(c.partition("/")[0]) or c.partition("/")[0], c) for c in components]
+    return sorted(apps, key=lambda app: (app.name.casefold(), app.component))
+
+
+def list_apps(adb: AdbTcpClient, known: Iterable[TvApp] = ()) -> list[TvApp]:
     """The apps on the TV's home screen, sorted by name. Blocking.
 
-    Opens its own connection, so remote control isn't held up meanwhile.
+    Opens its own connection, so remote control isn't held up meanwhile. The known
+    apps from an earlier call provide the names if the TV doesn't tell them this time.
     """
     client = AdbTcpClient(adb.host, timeout_s=15.0)
     client.connect()
@@ -73,14 +89,14 @@ def list_apps(adb: AdbTcpClient) -> list[TvApp]:
         if not components:
             raise RuntimeError("The TV listed no apps")
         try:
-            names = _app_names(client)
+            with _lister_locks[adb.host]:
+                names = _app_names(client)
         except Exception as e:
             logger.warning(f"Could not get the names of the apps: {e}")
             names = {}
     finally:
         client.disconnect()
-    apps = [TvApp(names.get(c.partition("/")[0]) or c.partition("/")[0], c) for c in components]
-    return sorted(apps, key=lambda app: app.name.casefold())
+    return make_app_list(components, names, known)
 
 
 def _app_names(client: AdbTcpClient) -> dict[str, str]:

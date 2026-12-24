@@ -42,8 +42,8 @@ DEFAULT_SHORTCUTS: dict[str, list[str]] = {
     "search": ["f"],
     "notifications": ["n"],
     "switch-tv": ["v"],
-    # The More menu
     "open-app": ["o"],
+    # The More menu
     "open-link": ["l"],
     "touchpad": ["b"],
     "screenshot": ["p"],
@@ -101,8 +101,8 @@ ACTION_TO_KEYCODE: dict[str, str] = {
 }
 
 # Actions of the main window ("win.<name>") instead of keys for the TV
-_MORE_MENU_ACTIONS = ("open-app", "open-link", "touchpad", "screenshot")
-WINDOW_ACTIONS = ("switch-tv", *_MORE_MENU_ACTIONS)
+_MORE_MENU_ACTIONS = ("open-link", "touchpad", "screenshot")
+WINDOW_ACTIONS = ("switch-tv", "open-app", *_MORE_MENU_ACTIONS)
 
 # Human-readable action names; translate them with _() when shown
 ACTION_LABELS: dict[str, str] = {
@@ -153,7 +153,7 @@ ACTION_CATEGORIES: dict[str, list[str]] = {
     N_("Volume"): ["volume-up", "volume-down", "volume-mute"],
     N_("Media"): ["play-pause", "previous", "next"],
     N_("TV Controls"): ["power", "captions", "tv-input", "notifications"],
-    N_("Other"): ["focus-keyboard", "search", "switch-tv"],
+    N_("Other"): ["focus-keyboard", "search", "switch-tv", "open-app"],
     N_("More Menu"): list(_MORE_MENU_ACTIONS),
     N_("More Keys"): [
         "rewind", "fast-forward", "stop", "channel-up", "channel-down",

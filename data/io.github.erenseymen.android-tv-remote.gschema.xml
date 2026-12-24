@@ -26,6 +26,11 @@
       <summary>Discovered devices from last scan</summary>
       <description>JSON-encoded list of devices found during the last scan: IP, open ports, name, model and Android version.</description>
     </key>
+    <key name="tv-apps" type="s">
+      <default>'{}'</default>
+      <summary>Known apps per TV</summary>
+      <description>JSON object mapping a TV's MAC address (or IP address if unknown) to its apps as [name, component] pairs. Shown until the TV has reported its current apps.</description>
+    </key>
     <key name="keyboard-shortcuts" type="s">
       <default>'{}'</default>
       <summary>Custom keyboard shortcuts</summary>
