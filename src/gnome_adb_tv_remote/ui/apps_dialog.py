@@ -14,8 +14,9 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
+gi.require_version("Gdk", "4.0")
 
-from gi.repository import Adw, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, GLib, Gtk  # noqa: E402
 
 from ..core.i18n import _  # noqa: E402
 from ..core.adb_client import AdbTcpClient  # noqa: E402
@@ -27,6 +28,19 @@ logger = logging.getLogger(__name__)
 def _search_key(text: str) -> str:
     """Text to compare in searches: ignores case, also of the Turkish i's."""
     return text.replace("İ", "i").replace("ı", "i").casefold()
+
+
+def match_rank(app: TvApp, query: str) -> int | None:
+    """How well an app matches the search, 0 being the best; None if it doesn't."""
+    query = _search_key(query.strip())
+    name = _search_key(app.name)
+    if name.startswith(query):
+        return 0
+    if f" {query}" in name:
+        return 1  # the start of another word
+    if query in name:
+        return 2
+    return 3 if query in app.package.lower() else None
 
 
 class AppsDialog(Adw.Dialog):
@@ -76,9 +90,13 @@ class AppsDialog(Adw.Dialog):
         self._search = Gtk.SearchEntry(
             placeholder_text=_("Search apps"), margin_start=12, margin_end=12, margin_bottom=6
         )
-        self._search.connect("search-changed", lambda *_: self._on_search_changed())
+        # Not "search-changed": its delay would let Enter open an app of the previous search
+        self._search.connect("changed", lambda *_: self._on_search_changed())
         self._search.connect("activate", self._on_search_activated)
         self._search.connect("stop-search", lambda *_: self.close())
+        keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
+        keys.connect("key-pressed", self._on_search_key_pressed)
+        self._search.add_controller(keys)
         toolbar_view.add_top_bar(self._search)
 
         self._stack = Gtk.Stack(vexpand=True)
@@ -87,15 +105,15 @@ class AppsDialog(Adw.Dialog):
                         width_request=32, height_request=32),
             "loading",
         )
-        self._list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, valign=Gtk.Align.START)
+        self._list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.BROWSE, valign=Gtk.Align.START)
         self._list.add_css_class("boxed-list")
         for side in ("top", "bottom", "start", "end"):
             getattr(self._list, f"set_margin_{side}")(12)
         self._list.set_filter_func(self._matches)
+        self._list.set_sort_func(self._compare)
         self._list.connect("row-activated", self._on_row_activated)
-        self._stack.add_named(
-            Gtk.ScrolledWindow(child=self._list, hscrollbar_policy=Gtk.PolicyType.NEVER), "list"
-        )
+        self._scroller = Gtk.ScrolledWindow(child=self._list, hscrollbar_policy=Gtk.PolicyType.NEVER)
+        self._stack.add_named(self._scroller, "list")
         self._stack.add_named(
             Adw.StatusPage(title=_("No Apps Found"), icon_name="system-search-symbolic"), "empty"
         )
@@ -150,13 +168,15 @@ class AppsDialog(Adw.Dialog):
         """Show these apps; rows that don't change stay, and so do the focus and the scroll position."""
         for app in set(self._apps) - set(apps):
             self._list.remove(self._rows.pop(app))
-        for index, app in enumerate(apps):
+        for app in apps:
             if app not in self._rows:
                 self._rows[app] = self._create_row(app)
-                self._list.insert(self._rows[app], index)
+                self._list.append(self._rows[app])  # the list sorts it in
         self._apps = apps
-        self._stack.set_visible_child_name("list")
-        self._on_search_changed()
+        matches = self._matching_rows()
+        self._stack.set_visible_child_name("list" if matches else "empty")
+        if matches and self._list.get_selected_row() not in matches:
+            self._list.select_row(matches[0])
 
     @staticmethod
     def _create_row(app: TvApp) -> Adw.ActionRow:
@@ -167,26 +187,52 @@ class AppsDialog(Adw.Dialog):
         return row
 
     def _matches(self, row: Adw.ActionRow) -> bool:
-        query = _search_key(self._search.get_text().strip())
-        return query in _search_key(row.app.name) or query in row.app.package.lower()
+        return match_rank(row.app, self._search.get_text()) is not None
 
-    def _first_match(self) -> Adw.ActionRow | None:
-        index = 0
-        while row := self._list.get_row_at_index(index):
-            if self._matches(row):
-                return row
-            index += 1
-        return None
+    def _compare(self, row: Adw.ActionRow, other: Adw.ActionRow, *_args) -> int:
+        """Sort the best matches of the search to the top, and equal ones by name."""
+        def key(app: TvApp) -> tuple:
+            rank = match_rank(app, self._search.get_text())
+            return (4 if rank is None else rank, app.name.casefold(), app.component)
+
+        return (key(row.app) > key(other.app)) - (key(row.app) < key(other.app))
+
+    def _matching_rows(self) -> list[Adw.ActionRow]:
+        """The rows on show, from top to bottom."""
+        rows = (self._list.get_row_at_index(index) for index in range(len(self._rows)))
+        return [row for row in rows if self._matches(row)]
 
     def _on_search_changed(self) -> None:
-        if self._stack.get_visible_child_name() in ("loading", "error"):
-            return
+        """Show the matches with the best one selected."""
+        self._list.invalidate_sort()
         self._list.invalidate_filter()
-        self._stack.set_visible_child_name("list" if self._first_match() else "empty")
+        if not self._apps:
+            return  # still loading, or failed
+        matches = self._matching_rows()
+        self._stack.set_visible_child_name("list" if matches else "empty")
+        if matches:
+            self._list.select_row(matches[0])
+            self._scroller.get_vadjustment().set_value(0)
+
+    def _on_search_key_pressed(self, _controller, keyval: int, _keycode: int, state: Gdk.ModifierType) -> bool:
+        """Move the selection with Up and Down while typing."""
+        step = {Gdk.KEY_Up: -1, Gdk.KEY_KP_Up: -1, Gdk.KEY_Down: 1, Gdk.KEY_KP_Down: 1}.get(keyval)
+        matches = self._matching_rows()
+        selected = self._list.get_selected_row()
+        if not step or state & Gtk.accelerator_get_default_mod_mask() or selected not in matches:
+            return False
+        row = matches[max(0, min(matches.index(selected) + step, len(matches) - 1))]
+        self._list.select_row(row)
+        found, bounds = row.compute_bounds(self._list)
+        if found:
+            margin = self._list.get_margin_top()
+            top = bounds.get_y() + margin
+            self._scroller.get_vadjustment().clamp_page(top - margin, top + bounds.get_height() + margin)
+        return True
 
     def _on_search_activated(self, *_args) -> None:
-        row = self._first_match()
-        if row and self._stack.get_visible_child_name() == "list":
+        row = self._list.get_selected_row()
+        if row in self._matching_rows():
             self._on_row_activated(self._list, row)
 
     def _on_row_activated(self, _list: Gtk.ListBox, row: Adw.ActionRow) -> None:
