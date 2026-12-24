@@ -59,6 +59,7 @@ from .pin_pairing import PinPairingFlow, remote_client_name  # noqa: E402
 from .input_support import load_input_support, save_input_support  # noqa: E402
 from .saved_apps import load_apps, save_apps  # noqa: E402
 from ..core.mpris_service import MprisService  # noqa: E402
+from ..core.tv_apps import TvApp, list_apps  # noqa: E402
 from ..core import wol  # noqa: E402
 
 logger = logging.getLogger(__name__)
@@ -111,6 +112,11 @@ class MainWindow(Adw.ApplicationWindow):
         self._reconnect_timer: int | None = None
         self._waking = False  # the user asked to wake the TV, and it isn't on yet
         self._tv_off = False  # connected, but the TV's screen is off
+        # TVs (see _device_id) whose app list is up to date, or being fetched. It is
+        # fetched once per run, on the first connection.
+        self._apps_fetched: set[str] = set()
+        self._apps_fetching: set[str] = set()
+        self._apps_dialog: tuple[str, AppsDialog] | None = None  # the open one and its TV
         # Text of the connection status line; None when nothing is in progress
         self._status: str | None = _("Starting…")
         # When a held key was last sent again (see _on_remote_keyevent)
@@ -857,16 +863,60 @@ class MainWindow(Adw.ApplicationWindow):
         if not adb:
             self._toast(_("Opening apps needs an ADB connection."))
             return
-        # The MAC address stays the same when the TV's IP address changes
-        device_id = self._device_mac(ip) or ip
-        AppsDialog(
-            adb,
-            load_apps(self._settings, device_id),
-            on_loaded=lambda apps: save_apps(self._settings, device_id, apps),
+        device_id = self._device_id(ip)
+        apps = load_apps(self._settings, device_id)
+        dialog = AppsDialog(
+            apps,
+            on_reload=lambda: self._fetch_apps(adb, device_id),
             on_chosen=lambda app: self._run_on_tv(
                 lambda: adb.launch_app(app.component), _("Could not open {app}").format(app=app.name)
             ),
-        ).present(self)
+        )
+        self._apps_dialog = (device_id, dialog)
+        dialog.connect("closed", self._on_apps_dialog_closed)
+        # Normally fetched already when the TV was connected
+        if device_id not in self._apps_fetched or not apps:
+            self._fetch_apps(adb, device_id)
+        dialog.present(self)
+
+    def _on_apps_dialog_closed(self, dialog: AppsDialog) -> None:
+        if self._apps_dialog and self._apps_dialog[1] is dialog:
+            self._apps_dialog = None
+
+    def _device_id(self, ip: str) -> str:
+        """Identifies a TV: its MAC address, which stays when the IP address changes, if known."""
+        return self._device_mac(ip) or ip
+
+    def _fetch_apps(self, adb: AdbTcpClient, device_id: str) -> None:
+        """Get the TV's current app list in the background, and save and show it."""
+        def dialog() -> AppsDialog | None:
+            return self._apps_dialog[1] if self._apps_dialog and self._apps_dialog[0] == device_id else None
+
+        if open_dialog := dialog():
+            open_dialog.show_loading()
+        if device_id in self._apps_fetching:
+            return
+        self._apps_fetching.add(device_id)
+        known = load_apps(self._settings, device_id)
+
+        def on_done(apps: list[TvApp] | None) -> bool:
+            self._apps_fetching.discard(device_id)
+            if apps:
+                self._apps_fetched.add(device_id)
+                save_apps(self._settings, device_id, apps)
+            if open_dialog := dialog():
+                open_dialog.show_apps(apps) if apps else open_dialog.show_error()
+            return False
+
+        def worker() -> None:
+            try:
+                apps = list_apps(adb, known)
+            except Exception as e:
+                logger.warning(f"Could not list the apps: {e}")
+                apps = None
+            GLib.idle_add(on_done, apps)
+
+        threading.Thread(target=worker, name="list-apps", daemon=True).start()
 
     def _on_open_link(self, *_args) -> None:
         def on_open(url: str) -> None:
@@ -1362,6 +1412,9 @@ class MainWindow(Adw.ApplicationWindow):
             # Start MPRIS media info polling (every 3 seconds). Needs ADB.
             if self._adb:
                 self._start_mpris_media_polling()
+                device_id = self._device_id(self._connected_ip)
+                if device_id not in self._apps_fetched:
+                    self._fetch_apps(self._adb, device_id)
         self._set_status(None)  # Hide status on success
         if scrcpy is self._remote_client:
             logger.info("Input ready via Android TV Remote protocol (PIN pairing)")
