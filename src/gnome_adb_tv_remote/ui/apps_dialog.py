@@ -53,6 +53,18 @@ def match_rank(app: TvApp, query: str) -> int | None:
     return 3 if query in app.package.lower() else None
 
 
+def sort_key(app: TvApp, query: str, pinned: list[str]) -> tuple:
+    """Sorts the pinned apps first, then by how well they match the search, then by name.
+
+    Apps of which only the package matches come last, also pinned ones: "com" is in most packages.
+    """
+    rank = match_rank(app, query)
+    if rank is None:
+        rank = 4
+    pin = pinned.index(app.package) if app.package in pinned else len(pinned)
+    return (rank >= 3, pin == len(pinned), rank, pin, app.name.casefold(), app.component)
+
+
 class AppsDialog(Adw.Dialog):
     """A searchable list of the TV's apps.
 
@@ -334,13 +346,8 @@ class AppsDialog(Adw.Dialog):
         return match_rank(row.app, self._search.get_text()) is not None
 
     def _compare(self, row: Adw.ActionRow, other: Adw.ActionRow, *_args) -> int:
-        """Sort by how well the apps match the search, then the pinned ones first, then by name."""
-        def key(app: TvApp) -> tuple:
-            rank = match_rank(app, self._search.get_text())
-            pin = self._pinned.index(app.package) if app.package in self._pinned else len(self._pinned)
-            return (4 if rank is None else rank, pin, app.name.casefold(), app.component)
-
-        return (key(row.app) > key(other.app)) - (key(row.app) < key(other.app))
+        key, other_key = (sort_key(r.app, self._search.get_text(), self._pinned) for r in (row, other))
+        return (key > other_key) - (key < other_key)
 
     def _on_search_changed(self) -> None:
         """Show the matches with the best one selected."""
