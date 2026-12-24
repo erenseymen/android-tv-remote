@@ -43,6 +43,10 @@
       <default>false</default>
       <summary>Whether the window is maximized</summary>
     </key>
+    <key name="touchpad-open" type="b">
+      <default>false</default>
+      <summary>Whether the touchpad is open next to the remote</summary>
+    </key>
     <key name="tv-ip" type="s">
       <default>''</default>
       <summary>TV IP address for Input button routing</summary>

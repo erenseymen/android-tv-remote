@@ -239,7 +239,7 @@ class MainWindow(Adw.ApplicationWindow):
             if not is_maximized:
                 width = self.get_width()
                 if self._touchpad_open:
-                    width -= _TOUCHPAD_WIDTH  # the next start opens without it
+                    width -= _TOUCHPAD_WIDTH  # added again when it opens
                 height = self.get_height()
                 self._settings.set_int("window-width", width)
                 self._settings.set_int("window-height", height)
@@ -412,6 +412,9 @@ class MainWindow(Adw.ApplicationWindow):
         self.connect("notify::is-active", lambda *_: setattr(self, "_held_keyval", None))
 
         self._set_connected(False)
+        # PIN pairing has no touchpad; it opens later if an ADB connection follows
+        if self._settings.get_string("last-connection-protocol") != "remote":
+            self._set_touchpad_open(self._settings.get_boolean("touchpad-open"))
 
     def _on_devices_clicked(self, *_args) -> None:
         if self._device_dialog is None:
@@ -752,6 +755,7 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _on_touchpad(self, *_args) -> None:
         if self._touchpad_open:
+            self._settings.set_boolean("touchpad-open", False)
             self._set_touchpad_open(False)
             return
         if self._remote_client:
@@ -763,6 +767,7 @@ class MainWindow(Adw.ApplicationWindow):
         if not self._scrcpy.has_mouse:
             self._toast(_("This TV doesn't allow a virtual mouse."))
             return
+        self._settings.set_boolean("touchpad-open", True)
         self._set_touchpad_open(True)
 
     def _set_touchpad_open(self, is_open: bool) -> None:
@@ -802,6 +807,9 @@ class MainWindow(Adw.ApplicationWindow):
         )
         if self._touchpad_open and scrcpy and scrcpy.connected and not usable:
             self._set_touchpad_open(False)  # now connected to a TV without mouse support
+            return
+        if usable and not self._touchpad_open and self._settings.get_boolean("touchpad-open"):
+            self._set_touchpad_open(True)  # back on a TV with mouse support
             return
         # An open touchpad stays while disconnected, so reconnecting doesn't resize the window
         visible = self._touchpad_open or (fullscreen and usable)
