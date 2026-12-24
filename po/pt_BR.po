@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: TV Remote\n"
 "Report-Msgid-Bugs-To: https://github.com/erenseymen/android-tv-remote/issues\n"
-"POT-Creation-Date: 2026-12-24 20:52+0300\n"
+"POT-Creation-Date: 2026-12-25 01:59+0300\n"
 "PO-Revision-Date: 2026-12-23 04:49+0300\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -112,6 +112,15 @@ msgstr "Não foi possível listar os apps"
 
 msgid "Couldn't update the list of apps"
 msgstr "Não foi possível atualizar a lista de apps"
+
+msgid "Right-click to unpin"
+msgstr "Clique com o botão direito para desafixar"
+
+msgid "Unpin"
+msgstr "Desafixar"
+
+msgid "Pin to Top"
+msgstr "Fixar no topo"
 
 msgid "PIN pairing"
 msgstr "Pareamento por PIN"
@@ -333,11 +342,20 @@ msgstr "Cancelar"
 msgid "Open"
 msgstr "Abrir"
 
+msgid "The Apps button needs an ADB connection."
+msgstr "O botão Apps precisa de uma conexão ADB."
+
+msgid "The Assistant button needs an ADB connection."
+msgstr "O botão Assistente precisa de uma conexão ADB."
+
 msgid "Starting…"
 msgstr "Iniciando…"
 
 msgid "Open App"
 msgstr "Abrir app"
+
+msgid "Needs an ADB connection"
+msgstr "Precisa de uma conexão ADB"
 
 msgid "Switch TV"
 msgstr "Trocar de TV"
@@ -412,11 +430,17 @@ msgstr "Para abrir apps é necessária uma conexão ADB."
 msgid "Could not open {app}"
 msgstr "Não foi possível abrir {app}"
 
+msgid "Device is not connected."
+msgstr "O dispositivo não está conectado."
+
 msgid "The TV couldn't open the link"
 msgstr "A TV não conseguiu abrir o link"
 
-msgid "Device is not connected."
-msgstr "O dispositivo não está conectado."
+msgid "There is no link in the clipboard"
+msgstr "Não há nenhum link na área de transferência"
+
+msgid "Opening the link on the TV…"
+msgstr "Abrindo o link na TV…"
 
 msgid "Could not reach the network"
 msgstr "Não foi possível acessar a rede"
@@ -469,9 +493,6 @@ msgstr "Ainda conectando…"
 msgid "Disconnected from device."
 msgstr "Desconectado do dispositivo."
 
-msgid "The Apps button needs an ADB connection."
-msgstr "O botão Apps precisa de uma conexão ADB."
-
 msgid "Failed to send command to TV."
 msgstr "Falha ao enviar o comando à TV."
 
@@ -508,6 +529,9 @@ msgstr "conectando…"
 
 msgid "not found"
 msgstr "não encontrado"
+
+msgid "Could not open the browser"
+msgstr "Não foi possível abrir o navegador"
 
 msgid "Pairing…"
 msgstr "Pareando…"
@@ -670,6 +694,12 @@ msgstr "Entrada (este dispositivo não tem entradas de TV)"
 msgid "Right-click to choose the device"
 msgstr "Clique com o botão direito para escolher o dispositivo"
 
+msgid "Open the video on this computer"
+msgstr "Abrir o vídeo neste computador"
+
+msgid "Open the channel on this computer"
+msgstr "Abrir o canal neste computador"
+
 msgid "TV Screenshot"
 msgstr "Captura de tela da TV"
 
@@ -822,6 +852,12 @@ msgstr "Atalhos"
 
 msgid "Select an action to change its keys."
 msgstr "Selecione uma ação para alterar suas teclas."
+
+msgid "Search by action or key"
+msgstr "Pesquisar por ação ou tecla"
+
+msgid "No Shortcuts Found"
+msgstr "Nenhum atalho encontrado"
 
 msgid "Reset All Shortcuts…"
 msgstr "Redefinir todos os atalhos…"

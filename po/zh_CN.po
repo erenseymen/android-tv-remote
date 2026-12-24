@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: TV Remote\n"
 "Report-Msgid-Bugs-To: https://github.com/erenseymen/android-tv-remote/issues\n"
-"POT-Creation-Date: 2026-12-24 20:52+0300\n"
+"POT-Creation-Date: 2026-12-25 01:59+0300\n"
 "PO-Revision-Date: 2026-12-23 04:49+0300\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -112,6 +112,15 @@ msgstr "无法列出应用"
 
 msgid "Couldn't update the list of apps"
 msgstr "无法更新应用列表"
+
+msgid "Right-click to unpin"
+msgstr "右键点击以取消固定"
+
+msgid "Unpin"
+msgstr "取消固定"
+
+msgid "Pin to Top"
+msgstr "固定到顶部"
 
 msgid "PIN pairing"
 msgstr "PIN 码配对"
@@ -332,11 +341,20 @@ msgstr "取消"
 msgid "Open"
 msgstr "打开"
 
+msgid "The Apps button needs an ADB connection."
+msgstr "“应用”按钮需要 ADB 连接。"
+
+msgid "The Assistant button needs an ADB connection."
+msgstr "“助理”按钮需要 ADB 连接。"
+
 msgid "Starting…"
 msgstr "正在启动…"
 
 msgid "Open App"
 msgstr "打开应用"
+
+msgid "Needs an ADB connection"
+msgstr "需要 ADB 连接"
 
 msgid "Switch TV"
 msgstr "切换电视"
@@ -411,11 +429,17 @@ msgstr "打开应用需要 ADB 连接。"
 msgid "Could not open {app}"
 msgstr "无法打开 {app}"
 
+msgid "Device is not connected."
+msgstr "设备未连接。"
+
 msgid "The TV couldn't open the link"
 msgstr "电视无法打开该链接"
 
-msgid "Device is not connected."
-msgstr "设备未连接。"
+msgid "There is no link in the clipboard"
+msgstr "剪贴板中没有链接"
+
+msgid "Opening the link on the TV…"
+msgstr "正在电视上打开链接…"
 
 msgid "Could not reach the network"
 msgstr "无法访问网络"
@@ -468,9 +492,6 @@ msgstr "仍在连接…"
 msgid "Disconnected from device."
 msgstr "已断开与设备的连接。"
 
-msgid "The Apps button needs an ADB connection."
-msgstr "“应用”按钮需要 ADB 连接。"
-
 msgid "Failed to send command to TV."
 msgstr "无法向电视发送命令。"
 
@@ -507,6 +528,9 @@ msgstr "正在连接…"
 
 msgid "not found"
 msgstr "未找到"
+
+msgid "Could not open the browser"
+msgstr "无法打开浏览器"
 
 msgid "Pairing…"
 msgstr "正在配对…"
@@ -669,6 +693,12 @@ msgstr "信号源（此设备没有电视输入接口）"
 msgid "Right-click to choose the device"
 msgstr "右键点击以选择设备"
 
+msgid "Open the video on this computer"
+msgstr "在此计算机上打开视频"
+
+msgid "Open the channel on this computer"
+msgstr "在此计算机上打开频道"
+
 msgid "TV Screenshot"
 msgstr "电视截屏"
 
@@ -821,6 +851,12 @@ msgstr "快捷键"
 
 msgid "Select an action to change its keys."
 msgstr "选择一个操作以更改其按键。"
+
+msgid "Search by action or key"
+msgstr "按操作或按键搜索"
+
+msgid "No Shortcuts Found"
+msgstr "未找到快捷键"
 
 msgid "Reset All Shortcuts…"
 msgstr "重置所有快捷键…"

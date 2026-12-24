@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: TV Remote\n"
 "Report-Msgid-Bugs-To: https://github.com/erenseymen/android-tv-remote/issues\n"
-"POT-Creation-Date: 2026-12-24 20:52+0300\n"
+"POT-Creation-Date: 2026-12-25 01:59+0300\n"
 "PO-Revision-Date: 2026-12-23 04:49+0300\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -112,6 +112,15 @@ msgstr "Uygulamalar Listelenemedi"
 
 msgid "Couldn't update the list of apps"
 msgstr "Uygulama listesi güncellenemedi"
+
+msgid "Right-click to unpin"
+msgstr "Sabitlemeyi kaldırmak için sağ tıklayın"
+
+msgid "Unpin"
+msgstr "Sabitlemeyi Kaldır"
+
+msgid "Pin to Top"
+msgstr "En Üste Sabitle"
 
 msgid "PIN pairing"
 msgstr "PIN eşleştirme"
@@ -333,11 +342,20 @@ msgstr "İptal"
 msgid "Open"
 msgstr "Aç"
 
+msgid "The Apps button needs an ADB connection."
+msgstr "Uygulamalar düğmesi için ADB bağlantısı gerekir."
+
+msgid "The Assistant button needs an ADB connection."
+msgstr "Asistan düğmesi için ADB bağlantısı gerekir."
+
 msgid "Starting…"
 msgstr "Başlatılıyor…"
 
 msgid "Open App"
 msgstr "Uygulama Aç"
+
+msgid "Needs an ADB connection"
+msgstr "ADB bağlantısı gerekir"
 
 msgid "Switch TV"
 msgstr "TV değiştir"
@@ -412,11 +430,17 @@ msgstr "Uygulama açmak için ADB bağlantısı gerekir."
 msgid "Could not open {app}"
 msgstr "{app} açılamadı"
 
+msgid "Device is not connected."
+msgstr "Cihaz bağlı değil."
+
 msgid "The TV couldn't open the link"
 msgstr "TV bağlantıyı açamadı"
 
-msgid "Device is not connected."
-msgstr "Cihaz bağlı değil."
+msgid "There is no link in the clipboard"
+msgstr "Panoda bağlantı yok"
+
+msgid "Opening the link on the TV…"
+msgstr "Bağlantı TV'de açılıyor…"
 
 msgid "Could not reach the network"
 msgstr "Ağa ulaşılamadı"
@@ -469,9 +493,6 @@ msgstr "Hâlâ bağlanıyor…"
 msgid "Disconnected from device."
 msgstr "Cihaz bağlantısı kesildi."
 
-msgid "The Apps button needs an ADB connection."
-msgstr "Uygulamalar düğmesi için ADB bağlantısı gerekir."
-
 msgid "Failed to send command to TV."
 msgstr "Komut TV'ye gönderilemedi."
 
@@ -508,6 +529,9 @@ msgstr "bağlanıyor…"
 
 msgid "not found"
 msgstr "bulunamadı"
+
+msgid "Could not open the browser"
+msgstr "Tarayıcı açılamadı"
 
 msgid "Pairing…"
 msgstr "Eşleştiriliyor…"
@@ -670,6 +694,12 @@ msgstr "Giriş (bu cihazda TV girişi yok)"
 msgid "Right-click to choose the device"
 msgstr "Cihazı seçmek için sağ tıklayın"
 
+msgid "Open the video on this computer"
+msgstr "Videoyu bu bilgisayarda aç"
+
+msgid "Open the channel on this computer"
+msgstr "Kanalı bu bilgisayarda aç"
+
 msgid "TV Screenshot"
 msgstr "TV Ekran Görüntüsü"
 
@@ -822,6 +852,12 @@ msgstr "Kısayollar"
 
 msgid "Select an action to change its keys."
 msgstr "Tuşlarını değiştirmek için bir eylem seçin."
+
+msgid "Search by action or key"
+msgstr "Eyleme veya tuşa göre ara"
+
+msgid "No Shortcuts Found"
+msgstr "Kısayol Bulunamadı"
 
 msgid "Reset All Shortcuts…"
 msgstr "Tüm Kısayolları Sıfırla…"

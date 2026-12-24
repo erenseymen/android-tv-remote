@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: TV Remote\n"
 "Report-Msgid-Bugs-To: https://github.com/erenseymen/android-tv-remote/issues\n"
-"POT-Creation-Date: 2026-12-24 20:52+0300\n"
+"POT-Creation-Date: 2026-12-25 01:59+0300\n"
 "PO-Revision-Date: 2026-12-23 04:49+0300\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -112,6 +112,15 @@ msgstr "Impossible de lister les applications"
 
 msgid "Couldn't update the list of apps"
 msgstr "Impossible de mettre à jour la liste des applications"
+
+msgid "Right-click to unpin"
+msgstr "Clic droit pour désépingler"
+
+msgid "Unpin"
+msgstr "Désépingler"
+
+msgid "Pin to Top"
+msgstr "Épingler en haut"
 
 msgid "PIN pairing"
 msgstr "Association par PIN"
@@ -333,11 +342,20 @@ msgstr "Annuler"
 msgid "Open"
 msgstr "Ouvrir"
 
+msgid "The Apps button needs an ADB connection."
+msgstr "Le bouton Applications nécessite une connexion ADB."
+
+msgid "The Assistant button needs an ADB connection."
+msgstr "Le bouton Assistant nécessite une connexion ADB."
+
 msgid "Starting…"
 msgstr "Démarrage…"
 
 msgid "Open App"
 msgstr "Ouvrir une application"
+
+msgid "Needs an ADB connection"
+msgstr "Nécessite une connexion ADB"
 
 msgid "Switch TV"
 msgstr "Changer de TV"
@@ -412,11 +430,17 @@ msgstr "L'ouverture d'applications nécessite une connexion ADB."
 msgid "Could not open {app}"
 msgstr "Impossible d'ouvrir {app}"
 
+msgid "Device is not connected."
+msgstr "L'appareil n'est pas connecté."
+
 msgid "The TV couldn't open the link"
 msgstr "La TV n'a pas pu ouvrir le lien"
 
-msgid "Device is not connected."
-msgstr "L'appareil n'est pas connecté."
+msgid "There is no link in the clipboard"
+msgstr "Aucun lien dans le presse-papiers"
+
+msgid "Opening the link on the TV…"
+msgstr "Ouverture du lien sur la TV…"
 
 msgid "Could not reach the network"
 msgstr "Le réseau est inaccessible"
@@ -469,9 +493,6 @@ msgstr "Connexion toujours en cours…"
 msgid "Disconnected from device."
 msgstr "Déconnecté de l'appareil."
 
-msgid "The Apps button needs an ADB connection."
-msgstr "Le bouton Applications nécessite une connexion ADB."
-
 msgid "Failed to send command to TV."
 msgstr "Échec de l'envoi de la commande à la TV."
 
@@ -508,6 +529,9 @@ msgstr "connexion…"
 
 msgid "not found"
 msgstr "introuvable"
+
+msgid "Could not open the browser"
+msgstr "Impossible d'ouvrir le navigateur"
 
 msgid "Pairing…"
 msgstr "Association…"
@@ -670,6 +694,12 @@ msgstr "Source (cet appareil n'a pas d'entrées TV)"
 msgid "Right-click to choose the device"
 msgstr "Clic droit pour choisir l'appareil"
 
+msgid "Open the video on this computer"
+msgstr "Ouvrir la vidéo sur cet ordinateur"
+
+msgid "Open the channel on this computer"
+msgstr "Ouvrir la chaîne sur cet ordinateur"
+
 msgid "TV Screenshot"
 msgstr "Capture d'écran de la TV"
 
@@ -822,6 +852,12 @@ msgstr "Raccourcis"
 
 msgid "Select an action to change its keys."
 msgstr "Sélectionnez une action pour modifier ses touches."
+
+msgid "Search by action or key"
+msgstr "Rechercher par action ou touche"
+
+msgid "No Shortcuts Found"
+msgstr "Aucun raccourci trouvé"
 
 msgid "Reset All Shortcuts…"
 msgstr "Réinitialiser tous les raccourcis…"
