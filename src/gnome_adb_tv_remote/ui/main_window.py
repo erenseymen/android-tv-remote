@@ -130,6 +130,7 @@ class MainWindow(Adw.ApplicationWindow):
         # connected device, so switching back is instant
         self._standby: _Connection | None = None
         self._connect_thread: threading.Thread | None = None
+        self._connecting_ip: str | None = None  # known device that _connect_thread is for
         self._connect_silent: bool = False
         self._device_dialog: DeviceDialog | None = None
         self._preferences_dialog: PreferencesDialog | None = None
@@ -526,6 +527,7 @@ class MainWindow(Adw.ApplicationWindow):
             finally:
                 GLib.idle_add(self._on_connect_done_ui)
 
+        self._connecting_ip = ip
         self._connect_thread = threading.Thread(target=worker, name="auto-connect", daemon=True)
         self._connect_thread.start()
 
@@ -855,7 +857,7 @@ class MainWindow(Adw.ApplicationWindow):
         ip, mac = self._settings.get_string("last-connected-ip"), self._last_device_mac()
         if not mac:
             return
-        if self._connect_thread:
+        if self._connect_thread and ip not in (self._connecting_ip, self._reconnect_ip):
             self._toast(_("Already connecting…"))
             return
         try:
@@ -864,9 +866,25 @@ class MainWindow(Adw.ApplicationWindow):
             logger.warning(f"Could not send the wake-up packet: {e}")
             self._toast(_("Could not reach the network"))
             return
-        self._reconnect(ip, self._settings.get_string("last-connection-protocol"))
+        protocol = self._settings.get_string("last-connection-protocol")
+        if self._connect_thread:
+            # An automatic attempt is already running: let it find the TV, and retry if it fails
+            self._cancel_reconnect()
+            self._reconnect_ip = ip
+            self._reconnect_protocol = protocol
+        else:
+            self._reconnect(ip, protocol)
         self._waking = True
         self._set_status(_("Waking TV…"))
+
+    def _resend_wake_packet(self) -> None:
+        """The first packet may have been lost, or the TV went back to sleep."""
+        mac = self._last_device_mac()
+        try:
+            if mac:
+                wol.wake(mac, self._reconnect_ip)
+        except (OSError, ValueError) as e:
+            logger.warning(f"Could not send the wake-up packet: {e}")
 
     def _on_screenshot(self, *_args) -> None:
         if not self._adb:
@@ -1129,6 +1147,8 @@ class MainWindow(Adw.ApplicationWindow):
         def retry() -> bool:
             self._reconnect_timer = None
             if self._reconnect_ip and not self._connected_ip:
+                if self._waking:
+                    self._resend_wake_packet()
                 self._try_reconnect()
             return False
 
@@ -1374,6 +1394,7 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _on_connect_done_ui(self) -> None:
         self._connect_thread = None
+        self._connecting_ip = None
 
     def _on_disconnect(self, *_args) -> None:
         if self._connect_thread:
