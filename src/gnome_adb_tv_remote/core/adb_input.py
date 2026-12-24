@@ -31,7 +31,8 @@ def text_command(text: str) -> str | None:
 class AdbShellInput:
     """Offers the same input methods as ScrcpyServerController, except the mouse.
 
-    Uses the given ADB connection, but doesn't close it.
+    Takes over the given ADB connection. It must not be used for anything else:
+    keys would have to wait for the other commands.
     """
 
     has_mouse = False
@@ -57,9 +58,14 @@ class AdbShellInput:
         """Called (from the sender thread) when the connection drops unexpectedly."""
         self._on_disconnect = handler
 
+    def is_alive(self) -> bool:
+        """Whether the TV still answers. Blocking."""
+        return self._connected and self._adb.is_alive()
+
     def disconnect(self) -> None:
         self._connected = False
         self._queue.put(None)
+        self._adb.disconnect()
 
     def send_keycode(self, keycode_name: str) -> None:
         keycode = AKEYCODE_MAP.get(keycode_name)

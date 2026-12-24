@@ -338,6 +338,10 @@ class AtvRemoteClient:
     def connected(self) -> bool:
         return self._connected
 
+    def is_alive(self) -> bool:
+        """The TV pings regularly, so a lost connection is noticed by itself."""
+        return self._connected
+
     @property
     def busy(self) -> bool:
         """True while sent data is still waiting to go out to the TV."""

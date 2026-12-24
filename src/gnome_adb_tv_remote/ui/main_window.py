@@ -678,8 +678,7 @@ class MainWindow(Adw.ApplicationWindow):
 
         def worker() -> None:
             # An idle ADB connection doesn't notice that the TV went away
-            alive = connection.adb is None or connection.adb.is_alive()
-            GLib.idle_add(on_checked, alive)
+            GLib.idle_add(on_checked, connection.input.is_alive())
 
         self._connect_thread = threading.Thread(target=worker, name="connection-check", daemon=True)
         self._connect_thread.start()
@@ -1152,10 +1151,31 @@ class MainWindow(Adw.ApplicationWindow):
                 self._close_in_background(scrcpy)  # switched to another device meanwhile
             return False
 
+        def on_fallback(fallback: AdbShellInput) -> bool:
+            if adb is self._adb:
+                self._on_scrcpy_connected(fallback)
+                self._toast(_("Fast input isn't available on this TV, so it will respond slowly"))
+            else:
+                self._close_in_background(fallback)
+            return False
+
         def on_failed() -> bool:
             if adb is self._adb:
-                self._use_fallback_input(adb)
+                self._handle_connection_drop()
             return False
+
+        def start_fallback() -> None:
+            """Send keys with shell commands, as scrcpy-server doesn't run on the TV."""
+            client = AdbTcpClient(ip, port=5555, timeout_s=8.0)
+            try:
+                client.connect()
+            except Exception as e:
+                logger.warning(f"Could not open a connection for shell input: {e}")
+                GLib.idle_add(on_failed)
+                return
+            fallback = AdbShellInput(client)
+            fallback.set_disconnect_handler(lambda: GLib.idle_add(self._on_scrcpy_disconnected, fallback))
+            GLib.idle_add(on_fallback, fallback)
 
         def worker():
             try:
@@ -1167,7 +1187,7 @@ class MainWindow(Adw.ApplicationWindow):
                 GLib.idle_add(on_connected, scrcpy)
             except Exception as e:
                 logger.warning(f"scrcpy-server connection failed: {e}")
-                GLib.idle_add(on_failed)
+                start_fallback()
 
         threading.Thread(target=worker, name="scrcpy-connect", daemon=True).start()
 
@@ -1276,13 +1296,6 @@ class MainWindow(Adw.ApplicationWindow):
         toast.set_button_label(_("Choose…"))
         toast.connect("button-clicked", lambda *_: self._open_input_device_dialog())
         self._toast_overlay.add_toast(toast)
-
-    def _use_fallback_input(self, adb: AdbTcpClient) -> None:
-        """Send keys with shell commands when scrcpy-server doesn't run on the TV."""
-        fallback = AdbShellInput(adb)
-        fallback.set_disconnect_handler(lambda: GLib.idle_add(self._on_scrcpy_disconnected, fallback))
-        self._on_scrcpy_connected(fallback)
-        self._toast(_("Fast input isn't available on this TV, so it will respond slowly"))
 
     def _on_scrcpy_disconnected(self, scrcpy: ScrcpyServerController | AdbShellInput) -> bool:
         """Called when scrcpy disconnects unexpectedly."""
@@ -1708,6 +1721,8 @@ class MainWindow(Adw.ApplicationWindow):
             self._set_status(None)
         if self._connected_ip == ip:
             self._set_connected(False)
+        if self._standby and self._standby.ip == ip:
+            self._close_standby()
         if settings.get_string("tv-ip") == ip:
             self._clear_input_target()
         self._update_reconnect_banner()

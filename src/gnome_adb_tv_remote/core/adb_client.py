@@ -362,13 +362,13 @@ class AdbTcpClient:
             out = dev.shell(command)  # adb-shell returns a decoded string by default
         return ShellResult(stdout=str(out) if out is not None else "")
 
-    def is_alive(self, timeout_s: float = 1.5) -> bool:
-        """Whether the device still answers on this connection. Blocking."""
+    def is_alive(self, check: str = "true", timeout_s: float = 1.5) -> bool:
+        """Whether the device still answers here and this shell command succeeds. Blocking."""
         dev = self._device
         if not dev or not self._shell_lock.acquire(timeout=timeout_s):
             return False
         try:
-            return "ok" in dev.shell("echo ok", transport_timeout_s=timeout_s, read_timeout_s=timeout_s)
+            return "ok" in dev.shell(f"{check} && echo ok", transport_timeout_s=timeout_s, read_timeout_s=timeout_s)
         except Exception as e:
             logger.debug(f"{self._host} doesn't answer: {e}")
             return False

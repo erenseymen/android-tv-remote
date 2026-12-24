@@ -262,6 +262,15 @@ class ScrcpyServerController:
                 self._cleanup()
                 raise ScrcpyConnectionError(f"Failed to connect: {e}") from e
 
+    def is_alive(self) -> bool:
+        """Whether the TV answers and still runs our server. Blocking.
+
+        Another scrcpy may have stopped the server, which is otherwise only
+        noticed when sending something.
+        """
+        # The brackets keep pgrep from finding the shell that runs this command
+        return self._connected and self._adb.is_alive(f"pgrep -f '[s]cid={self._scid:08x}' >/dev/null")
+
     def disconnect(self) -> None:
         """Disconnect from scrcpy-server."""
         with self._lock:

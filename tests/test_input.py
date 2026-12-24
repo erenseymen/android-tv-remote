@@ -31,6 +31,9 @@ class FakeAdb:
         self.commands.append(command)
         self.release.wait(2)
 
+    def disconnect(self):
+        pass
+
 
 def test_waiting_keys_share_one_command_and_keep_their_order():
     adb = FakeAdb()
