@@ -45,7 +45,17 @@ class LinkDialog(Adw.AlertDialog):
             activates_default=True,
         )
         self._entry.connect("changed", self._on_changed)
-        self.set_extra_child(self._entry)
+        tip = Gtk.Label(
+            label=_("Tip: press Ctrl+V in the main window to open a copied link right away."),
+            wrap=True,
+            justify=Gtk.Justification.CENTER,
+        )
+        tip.add_css_class("caption")
+        tip.add_css_class("dim-label")
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        content.append(self._entry)
+        content.append(tip)
+        self.set_extra_child(content)
 
         self.add_response("cancel", _("Cancel"))
         self.add_response("open", _("Open"))
