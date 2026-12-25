@@ -85,6 +85,15 @@
   </recommends>
   
   <releases>
+    <release version="1.3.1" date="2026-12-25">
+      <description translate="no">
+        <p>This update fixes a problem with lost connections:</p>
+        <ul>
+          <li>Fixed high CPU usage for several seconds when a TV connected with ADB closes the connection, e.g. when it turns off</li>
+          <li>The app now notices right away that such a connection is gone</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.3.0" date="2026-12-25">
       <description translate="no">
         <p>This update adds a touchpad, an app list and translations, and makes connections more reliable:</p>
