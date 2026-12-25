@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: TV Remote\n"
 "Report-Msgid-Bugs-To: https://github.com/erenseymen/android-tv-remote/issues\n"
-"POT-Creation-Date: 2026-12-25 02:57+0300\n"
+"POT-Creation-Date: 2026-12-25 03:59+0300\n"
 "PO-Revision-Date: 2026-12-23 04:49+0300\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -116,11 +116,20 @@ msgstr "Uygulamalar Listelenemedi"
 msgid "Couldn't update the list of apps"
 msgstr "Uygulama listesi güncellenemedi"
 
-msgid "Right-click to unpin"
-msgstr "Sabitlemeyi kaldırmak için sağ tıklayın"
+msgid "Right-click to unpin or set a key"
+msgstr "Sabitlemeyi kaldırmak veya tuş atamak için sağ tıklayın"
+
+msgid "Set Key…"
+msgstr "Tuş Ata…"
 
 msgid "Unpin"
 msgstr "Sabitlemeyi Kaldır"
+
+msgid "Change Key"
+msgstr "Tuşu Değiştir"
+
+msgid "Open with a Key"
+msgstr "Tuşla Aç"
 
 msgid "Pin to Top"
 msgstr "En Üste Sabitle"
@@ -333,14 +342,41 @@ msgstr "TV'de bağlantıya izin verin…"
 msgid "Could not connect to the TV."
 msgstr "TV'ye bağlanılamadı."
 
+#, python-brace-format
+msgid "Reassign “{key}”?"
+msgstr "“{key}” yeniden atansın mı?"
+
+#, python-brace-format
+msgid "This key is already used for “{action}”."
+msgstr "Bu tuş zaten “{action}” için kullanılıyor."
+
+msgid "Cancel"
+msgstr "İptal"
+
+msgid "Reassign"
+msgstr "Yeniden Ata"
+
+#, python-brace-format
+msgid "Press a key for “{action}”"
+msgstr "“{action}” için bir tuşa basın"
+
+msgid "Press Escape to cancel."
+msgstr "Vazgeçmek için Escape'e basın."
+
+msgid "Remove"
+msgstr "Kaldır"
+
+msgid "This key can't be used. Press another one, without Ctrl, Alt or Super."
+msgstr "Bu tuş kullanılamaz. Ctrl, Alt veya Super olmadan başka bir tuşa basın."
+
 msgid "Open Link on TV"
 msgstr "TV'de Bağlantı Aç"
 
 msgid "The TV opens the link in a matching app, such as YouTube, or in a browser."
 msgstr "TV, bağlantıyı YouTube gibi uygun bir uygulamada veya tarayıcıda açar."
 
-msgid "Cancel"
-msgstr "İptal"
+msgid "Tip: press Ctrl+V in the main window to open a copied link right away."
+msgstr "İpucu: Kopyaladığınız bağlantıyı hemen açmak için ana pencerede Ctrl+V'ye basın."
 
 msgid "Open"
 msgstr "Aç"
@@ -432,6 +468,13 @@ msgstr "Uygulama açmak için ADB bağlantısı gerekir."
 #, python-brace-format
 msgid "Could not open {app}"
 msgstr "{app} açılamadı"
+
+#, python-brace-format
+msgid "{app} isn't on this TV"
+msgstr "{app} bu TV'de yok"
+
+msgid "The TV's apps aren't known yet. Try again in a moment."
+msgstr "TV'deki uygulamalar henüz bilinmiyor. Birazdan yeniden deneyin."
 
 msgid "Device is not connected."
 msgstr "Cihaz bağlı değil."
@@ -817,16 +860,6 @@ msgstr "Varsayılana sıfırla"
 msgid "Not set"
 msgstr "Atanmamış"
 
-#, python-brace-format
-msgid "Press a key for “{action}”"
-msgstr "“{action}” için bir tuşa basın"
-
-msgid "Press Escape to cancel."
-msgstr "Vazgeçmek için Escape'e basın."
-
-msgid "This key can't be used. Press another one, without Ctrl, Alt or Super."
-msgstr "Bu tuş kullanılamaz. Ctrl, Alt veya Super olmadan başka bir tuşa basın."
-
 msgid "Each of these keys triggers this action."
 msgstr "Bu tuşların her biri bu eylemi çalıştırır."
 
@@ -835,20 +868,6 @@ msgstr "Tuş Ekle…"
 
 msgid "Numeric keypad"
 msgstr "Sayısal tuş takımı"
-
-msgid "Remove"
-msgstr "Kaldır"
-
-#, python-brace-format
-msgid "Reassign “{key}”?"
-msgstr "“{key}” yeniden atansın mı?"
-
-#, python-brace-format
-msgid "This key is already used for “{action}”."
-msgstr "Bu tuş zaten “{action}” için kullanılıyor."
-
-msgid "Reassign"
-msgstr "Yeniden Ata"
 
 msgid "Shortcuts"
 msgstr "Kısayollar"
@@ -861,6 +880,9 @@ msgstr "Eyleme veya tuşa göre ara"
 
 msgid "No Shortcuts Found"
 msgstr "Kısayol Bulunamadı"
+
+msgid "To give an app a key, use the keyboard button in the Open App list."
+msgstr "Bir uygulamaya tuş atamak için Uygulama Aç listesindeki klavye düğmesini kullanın."
 
 msgid "Reset All Shortcuts…"
 msgstr "Tüm Kısayolları Sıfırla…"

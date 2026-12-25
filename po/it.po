@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: TV Remote\n"
 "Report-Msgid-Bugs-To: https://github.com/erenseymen/android-tv-remote/issues\n"
-"POT-Creation-Date: 2026-12-25 02:57+0300\n"
+"POT-Creation-Date: 2026-12-25 03:59+0300\n"
 "PO-Revision-Date: 2026-12-23 04:49+0300\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -116,11 +116,20 @@ msgstr "Impossibile elencare le app"
 msgid "Couldn't update the list of apps"
 msgstr "Impossibile aggiornare l'elenco delle app"
 
-msgid "Right-click to unpin"
-msgstr "Clic destro per rimuovere dall'alto"
+msgid "Right-click to unpin or set a key"
+msgstr "Clic destro per rimuovere dall'alto o assegnare un tasto"
+
+msgid "Set Key…"
+msgstr "Assegna tasto…"
 
 msgid "Unpin"
 msgstr "Rimuovi dall'alto"
+
+msgid "Change Key"
+msgstr "Cambia tasto"
+
+msgid "Open with a Key"
+msgstr "Apri con un tasto"
 
 msgid "Pin to Top"
 msgstr "Fissa in alto"
@@ -333,14 +342,41 @@ msgstr "Consenti la connessione sulla TV…"
 msgid "Could not connect to the TV."
 msgstr "Impossibile connettersi alla TV."
 
+#, python-brace-format
+msgid "Reassign “{key}”?"
+msgstr "Riassegnare «{key}»?"
+
+#, python-brace-format
+msgid "This key is already used for “{action}”."
+msgstr "Questo tasto è già usato per «{action}»."
+
+msgid "Cancel"
+msgstr "Annulla"
+
+msgid "Reassign"
+msgstr "Riassegna"
+
+#, python-brace-format
+msgid "Press a key for “{action}”"
+msgstr "Premi un tasto per «{action}»"
+
+msgid "Press Escape to cancel."
+msgstr "Premi Esc per annullare."
+
+msgid "Remove"
+msgstr "Rimuovi"
+
+msgid "This key can't be used. Press another one, without Ctrl, Alt or Super."
+msgstr "Questo tasto non può essere usato. Premine un altro, senza Ctrl, Alt o Super."
+
 msgid "Open Link on TV"
 msgstr "Apri link sulla TV"
 
 msgid "The TV opens the link in a matching app, such as YouTube, or in a browser."
 msgstr "La TV apre il link in un'app adatta, come YouTube, o in un browser."
 
-msgid "Cancel"
-msgstr "Annulla"
+msgid "Tip: press Ctrl+V in the main window to open a copied link right away."
+msgstr "Suggerimento: premi Ctrl+V nella finestra principale per aprire subito un link copiato."
 
 msgid "Open"
 msgstr "Apri"
@@ -432,6 +468,13 @@ msgstr "Per aprire le app serve una connessione ADB."
 #, python-brace-format
 msgid "Could not open {app}"
 msgstr "Impossibile aprire {app}"
+
+#, python-brace-format
+msgid "{app} isn't on this TV"
+msgstr "{app} non è su questa TV"
+
+msgid "The TV's apps aren't known yet. Try again in a moment."
+msgstr "Le app della TV non sono ancora note. Riprova tra un momento."
 
 msgid "Device is not connected."
 msgstr "Il dispositivo non è connesso."
@@ -817,16 +860,6 @@ msgstr "Ripristina predefinito"
 msgid "Not set"
 msgstr "Non impostato"
 
-#, python-brace-format
-msgid "Press a key for “{action}”"
-msgstr "Premi un tasto per «{action}»"
-
-msgid "Press Escape to cancel."
-msgstr "Premi Esc per annullare."
-
-msgid "This key can't be used. Press another one, without Ctrl, Alt or Super."
-msgstr "Questo tasto non può essere usato. Premine un altro, senza Ctrl, Alt o Super."
-
 msgid "Each of these keys triggers this action."
 msgstr "Ognuno di questi tasti attiva questa azione."
 
@@ -835,20 +868,6 @@ msgstr "Aggiungi tasto…"
 
 msgid "Numeric keypad"
 msgstr "Tastierino numerico"
-
-msgid "Remove"
-msgstr "Rimuovi"
-
-#, python-brace-format
-msgid "Reassign “{key}”?"
-msgstr "Riassegnare «{key}»?"
-
-#, python-brace-format
-msgid "This key is already used for “{action}”."
-msgstr "Questo tasto è già usato per «{action}»."
-
-msgid "Reassign"
-msgstr "Riassegna"
 
 msgid "Shortcuts"
 msgstr "Scorciatoie"
@@ -861,6 +880,9 @@ msgstr "Cerca per azione o tasto"
 
 msgid "No Shortcuts Found"
 msgstr "Nessuna scorciatoia trovata"
+
+msgid "To give an app a key, use the keyboard button in the Open App list."
+msgstr "Per assegnare un tasto a un'app, usa il pulsante con la tastiera nell'elenco Apri app."
 
 msgid "Reset All Shortcuts…"
 msgstr "Ripristina tutte le scorciatoie…"

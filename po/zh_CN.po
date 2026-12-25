@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: TV Remote\n"
 "Report-Msgid-Bugs-To: https://github.com/erenseymen/android-tv-remote/issues\n"
-"POT-Creation-Date: 2026-12-25 02:57+0300\n"
+"POT-Creation-Date: 2026-12-25 03:59+0300\n"
 "PO-Revision-Date: 2026-12-23 04:49+0300\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -116,11 +116,20 @@ msgstr "无法列出应用"
 msgid "Couldn't update the list of apps"
 msgstr "无法更新应用列表"
 
-msgid "Right-click to unpin"
-msgstr "右键点击以取消固定"
+msgid "Right-click to unpin or set a key"
+msgstr "右键点击以取消固定或设置按键"
+
+msgid "Set Key…"
+msgstr "设置按键…"
 
 msgid "Unpin"
 msgstr "取消固定"
+
+msgid "Change Key"
+msgstr "更改按键"
+
+msgid "Open with a Key"
+msgstr "用按键打开"
 
 msgid "Pin to Top"
 msgstr "固定到顶部"
@@ -332,14 +341,41 @@ msgstr "请在电视上允许连接…"
 msgid "Could not connect to the TV."
 msgstr "无法连接到电视。"
 
+#, python-brace-format
+msgid "Reassign “{key}”?"
+msgstr "重新分配“{key}”？"
+
+#, python-brace-format
+msgid "This key is already used for “{action}”."
+msgstr "此键已用于“{action}”。"
+
+msgid "Cancel"
+msgstr "取消"
+
+msgid "Reassign"
+msgstr "重新分配"
+
+#, python-brace-format
+msgid "Press a key for “{action}”"
+msgstr "请为“{action}”按下一个键"
+
+msgid "Press Escape to cancel."
+msgstr "按 Esc 取消。"
+
+msgid "Remove"
+msgstr "移除"
+
+msgid "This key can't be used. Press another one, without Ctrl, Alt or Super."
+msgstr "无法使用此键。请按其他键，不要同时按 Ctrl、Alt 或 Super。"
+
 msgid "Open Link on TV"
 msgstr "在电视上打开链接"
 
 msgid "The TV opens the link in a matching app, such as YouTube, or in a browser."
 msgstr "电视会在合适的应用（如 YouTube）或浏览器中打开链接。"
 
-msgid "Cancel"
-msgstr "取消"
+msgid "Tip: press Ctrl+V in the main window to open a copied link right away."
+msgstr "提示：在主窗口中按 Ctrl+V 可立即打开已复制的链接。"
 
 msgid "Open"
 msgstr "打开"
@@ -431,6 +467,13 @@ msgstr "打开应用需要 ADB 连接。"
 #, python-brace-format
 msgid "Could not open {app}"
 msgstr "无法打开 {app}"
+
+#, python-brace-format
+msgid "{app} isn't on this TV"
+msgstr "此电视上没有 {app}"
+
+msgid "The TV's apps aren't known yet. Try again in a moment."
+msgstr "尚未获取电视上的应用。请稍后重试。"
 
 msgid "Device is not connected."
 msgstr "设备未连接。"
@@ -816,16 +859,6 @@ msgstr "恢复默认"
 msgid "Not set"
 msgstr "未设置"
 
-#, python-brace-format
-msgid "Press a key for “{action}”"
-msgstr "请为“{action}”按下一个键"
-
-msgid "Press Escape to cancel."
-msgstr "按 Esc 取消。"
-
-msgid "This key can't be used. Press another one, without Ctrl, Alt or Super."
-msgstr "无法使用此键。请按其他键，不要同时按 Ctrl、Alt 或 Super。"
-
 msgid "Each of these keys triggers this action."
 msgstr "按下其中任意一个键都会触发此操作。"
 
@@ -834,20 +867,6 @@ msgstr "添加按键…"
 
 msgid "Numeric keypad"
 msgstr "数字小键盘"
-
-msgid "Remove"
-msgstr "移除"
-
-#, python-brace-format
-msgid "Reassign “{key}”?"
-msgstr "重新分配“{key}”？"
-
-#, python-brace-format
-msgid "This key is already used for “{action}”."
-msgstr "此键已用于“{action}”。"
-
-msgid "Reassign"
-msgstr "重新分配"
 
 msgid "Shortcuts"
 msgstr "快捷键"
@@ -860,6 +879,9 @@ msgstr "按操作或按键搜索"
 
 msgid "No Shortcuts Found"
 msgstr "未找到快捷键"
+
+msgid "To give an app a key, use the keyboard button in the Open App list."
+msgstr "要为应用设置按键，请使用“打开应用”列表中的键盘按钮。"
 
 msgid "Reset All Shortcuts…"
 msgstr "重置所有快捷键…"

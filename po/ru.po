@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: TV Remote\n"
 "Report-Msgid-Bugs-To: https://github.com/erenseymen/android-tv-remote/issues\n"
-"POT-Creation-Date: 2026-12-25 02:57+0300\n"
+"POT-Creation-Date: 2026-12-25 03:59+0300\n"
 "PO-Revision-Date: 2026-12-23 04:49+0300\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -116,11 +116,20 @@ msgstr "Не удалось получить список приложений"
 msgid "Couldn't update the list of apps"
 msgstr "Не удалось обновить список приложений"
 
-msgid "Right-click to unpin"
-msgstr "Щёлкните правой кнопкой, чтобы открепить"
+msgid "Right-click to unpin or set a key"
+msgstr "Щёлкните правой кнопкой, чтобы открепить или назначить клавишу"
+
+msgid "Set Key…"
+msgstr "Назначить клавишу…"
 
 msgid "Unpin"
 msgstr "Открепить"
+
+msgid "Change Key"
+msgstr "Изменить клавишу"
+
+msgid "Open with a Key"
+msgstr "Открывать клавишей"
 
 msgid "Pin to Top"
 msgstr "Закрепить вверху"
@@ -334,14 +343,41 @@ msgstr "Разрешите подключение на телевизоре…"
 msgid "Could not connect to the TV."
 msgstr "Не удалось подключиться к телевизору."
 
+#, python-brace-format
+msgid "Reassign “{key}”?"
+msgstr "Переназначить «{key}»?"
+
+#, python-brace-format
+msgid "This key is already used for “{action}”."
+msgstr "Эта клавиша уже используется для «{action}»."
+
+msgid "Cancel"
+msgstr "Отмена"
+
+msgid "Reassign"
+msgstr "Переназначить"
+
+#, python-brace-format
+msgid "Press a key for “{action}”"
+msgstr "Нажмите клавишу для «{action}»"
+
+msgid "Press Escape to cancel."
+msgstr "Нажмите Escape для отмены."
+
+msgid "Remove"
+msgstr "Удалить"
+
+msgid "This key can't be used. Press another one, without Ctrl, Alt or Super."
+msgstr "Эту клавишу нельзя использовать. Нажмите другую, без Ctrl, Alt или Super."
+
 msgid "Open Link on TV"
 msgstr "Открыть ссылку на ТВ"
 
 msgid "The TV opens the link in a matching app, such as YouTube, or in a browser."
 msgstr "Телевизор откроет ссылку в подходящем приложении, например YouTube, или в браузере."
 
-msgid "Cancel"
-msgstr "Отмена"
+msgid "Tip: press Ctrl+V in the main window to open a copied link right away."
+msgstr "Совет: нажмите Ctrl+V в главном окне, чтобы сразу открыть скопированную ссылку."
 
 msgid "Open"
 msgstr "Открыть"
@@ -433,6 +469,13 @@ msgstr "Для открытия приложений требуется подк
 #, python-brace-format
 msgid "Could not open {app}"
 msgstr "Не удалось открыть {app}"
+
+#, python-brace-format
+msgid "{app} isn't on this TV"
+msgstr "На этом телевизоре нет приложения {app}"
+
+msgid "The TV's apps aren't known yet. Try again in a moment."
+msgstr "Приложения телевизора ещё не известны. Повторите попытку чуть позже."
 
 msgid "Device is not connected."
 msgstr "Устройство не подключено."
@@ -818,16 +861,6 @@ msgstr "Вернуть по умолчанию"
 msgid "Not set"
 msgstr "Не задано"
 
-#, python-brace-format
-msgid "Press a key for “{action}”"
-msgstr "Нажмите клавишу для «{action}»"
-
-msgid "Press Escape to cancel."
-msgstr "Нажмите Escape для отмены."
-
-msgid "This key can't be used. Press another one, without Ctrl, Alt or Super."
-msgstr "Эту клавишу нельзя использовать. Нажмите другую, без Ctrl, Alt или Super."
-
 msgid "Each of these keys triggers this action."
 msgstr "Каждая из этих клавиш вызывает это действие."
 
@@ -836,20 +869,6 @@ msgstr "Добавить клавишу…"
 
 msgid "Numeric keypad"
 msgstr "Цифровая клавиатура"
-
-msgid "Remove"
-msgstr "Удалить"
-
-#, python-brace-format
-msgid "Reassign “{key}”?"
-msgstr "Переназначить «{key}»?"
-
-#, python-brace-format
-msgid "This key is already used for “{action}”."
-msgstr "Эта клавиша уже используется для «{action}»."
-
-msgid "Reassign"
-msgstr "Переназначить"
 
 msgid "Shortcuts"
 msgstr "Сочетания клавиш"
@@ -862,6 +881,9 @@ msgstr "Поиск по действию или клавише"
 
 msgid "No Shortcuts Found"
 msgstr "Сочетания клавиш не найдены"
+
+msgid "To give an app a key, use the keyboard button in the Open App list."
+msgstr "Чтобы назначить приложению клавишу, используйте кнопку с клавиатурой в списке «Открыть приложение»."
 
 msgid "Reset All Shortcuts…"
 msgstr "Сбросить все сочетания клавиш…"

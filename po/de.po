@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: TV Remote\n"
 "Report-Msgid-Bugs-To: https://github.com/erenseymen/android-tv-remote/issues\n"
-"POT-Creation-Date: 2026-12-25 02:57+0300\n"
+"POT-Creation-Date: 2026-12-25 03:59+0300\n"
 "PO-Revision-Date: 2026-12-23 04:49+0300\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -116,11 +116,20 @@ msgstr "Apps konnten nicht aufgelistet werden"
 msgid "Couldn't update the list of apps"
 msgstr "Die App-Liste konnte nicht aktualisiert werden"
 
-msgid "Right-click to unpin"
-msgstr "Rechtsklick zum Lösen"
+msgid "Right-click to unpin or set a key"
+msgstr "Rechtsklick zum Lösen oder Festlegen einer Taste"
+
+msgid "Set Key…"
+msgstr "Taste festlegen…"
 
 msgid "Unpin"
 msgstr "Lösen"
+
+msgid "Change Key"
+msgstr "Taste ändern"
+
+msgid "Open with a Key"
+msgstr "Mit einer Taste öffnen"
 
 msgid "Pin to Top"
 msgstr "Oben anheften"
@@ -333,14 +342,41 @@ msgstr "Lassen Sie die Verbindung auf dem Fernseher zu …"
 msgid "Could not connect to the TV."
 msgstr "Verbindung zum Fernseher fehlgeschlagen."
 
+#, python-brace-format
+msgid "Reassign “{key}”?"
+msgstr "„{key}“ neu zuweisen?"
+
+#, python-brace-format
+msgid "This key is already used for “{action}”."
+msgstr "Diese Taste wird bereits für „{action}“ verwendet."
+
+msgid "Cancel"
+msgstr "Abbrechen"
+
+msgid "Reassign"
+msgstr "Neu zuweisen"
+
+#, python-brace-format
+msgid "Press a key for “{action}”"
+msgstr "Taste für „{action}“ drücken"
+
+msgid "Press Escape to cancel."
+msgstr "Zum Abbrechen Escape drücken."
+
+msgid "Remove"
+msgstr "Entfernen"
+
+msgid "This key can't be used. Press another one, without Ctrl, Alt or Super."
+msgstr "Diese Taste kann nicht verwendet werden. Drücken Sie eine andere, ohne Strg, Alt oder Super."
+
 msgid "Open Link on TV"
 msgstr "Link auf dem Fernseher öffnen"
 
 msgid "The TV opens the link in a matching app, such as YouTube, or in a browser."
 msgstr "Der Fernseher öffnet den Link in einer passenden App wie YouTube oder in einem Browser."
 
-msgid "Cancel"
-msgstr "Abbrechen"
+msgid "Tip: press Ctrl+V in the main window to open a copied link right away."
+msgstr "Tipp: Drücken Sie Strg+V im Hauptfenster, um einen kopierten Link sofort zu öffnen."
 
 msgid "Open"
 msgstr "Öffnen"
@@ -432,6 +468,13 @@ msgstr "Zum Öffnen von Apps ist eine ADB-Verbindung nötig."
 #, python-brace-format
 msgid "Could not open {app}"
 msgstr "{app} konnte nicht geöffnet werden"
+
+#, python-brace-format
+msgid "{app} isn't on this TV"
+msgstr "{app} ist auf diesem Fernseher nicht vorhanden"
+
+msgid "The TV's apps aren't known yet. Try again in a moment."
+msgstr "Die Apps des Fernsehers sind noch nicht bekannt. Versuchen Sie es gleich noch einmal."
 
 msgid "Device is not connected."
 msgstr "Das Gerät ist nicht verbunden."
@@ -817,16 +860,6 @@ msgstr "Auf Standard zurücksetzen"
 msgid "Not set"
 msgstr "Nicht belegt"
 
-#, python-brace-format
-msgid "Press a key for “{action}”"
-msgstr "Taste für „{action}“ drücken"
-
-msgid "Press Escape to cancel."
-msgstr "Zum Abbrechen Escape drücken."
-
-msgid "This key can't be used. Press another one, without Ctrl, Alt or Super."
-msgstr "Diese Taste kann nicht verwendet werden. Drücken Sie eine andere, ohne Strg, Alt oder Super."
-
 msgid "Each of these keys triggers this action."
 msgstr "Jede dieser Tasten löst diese Aktion aus."
 
@@ -835,20 +868,6 @@ msgstr "Taste hinzufügen…"
 
 msgid "Numeric keypad"
 msgstr "Ziffernblock"
-
-msgid "Remove"
-msgstr "Entfernen"
-
-#, python-brace-format
-msgid "Reassign “{key}”?"
-msgstr "„{key}“ neu zuweisen?"
-
-#, python-brace-format
-msgid "This key is already used for “{action}”."
-msgstr "Diese Taste wird bereits für „{action}“ verwendet."
-
-msgid "Reassign"
-msgstr "Neu zuweisen"
 
 msgid "Shortcuts"
 msgstr "Tastenkürzel"
@@ -861,6 +880,9 @@ msgstr "Nach Aktion oder Taste suchen"
 
 msgid "No Shortcuts Found"
 msgstr "Keine Tastenkürzel gefunden"
+
+msgid "To give an app a key, use the keyboard button in the Open App list."
+msgstr "Um einer App eine Taste zuzuweisen, verwenden Sie die Tastatur-Schaltfläche in der Liste „App öffnen“."
 
 msgid "Reset All Shortcuts…"
 msgstr "Alle Tastenkürzel zurücksetzen…"

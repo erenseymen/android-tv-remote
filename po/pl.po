@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: TV Remote\n"
 "Report-Msgid-Bugs-To: https://github.com/erenseymen/android-tv-remote/issues\n"
-"POT-Creation-Date: 2026-12-25 02:57+0300\n"
+"POT-Creation-Date: 2026-12-25 03:59+0300\n"
 "PO-Revision-Date: 2026-12-23 04:49+0300\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -116,11 +116,20 @@ msgstr "Nie udało się pobrać listy aplikacji"
 msgid "Couldn't update the list of apps"
 msgstr "Nie udało się zaktualizować listy aplikacji"
 
-msgid "Right-click to unpin"
-msgstr "Kliknij prawym przyciskiem, aby odpiąć"
+msgid "Right-click to unpin or set a key"
+msgstr "Kliknij prawym przyciskiem, aby odpiąć lub przypisać klawisz"
+
+msgid "Set Key…"
+msgstr "Przypisz klawisz…"
 
 msgid "Unpin"
 msgstr "Odepnij"
+
+msgid "Change Key"
+msgstr "Zmień klawisz"
+
+msgid "Open with a Key"
+msgstr "Otwieraj klawiszem"
 
 msgid "Pin to Top"
 msgstr "Przypnij u góry"
@@ -334,14 +343,41 @@ msgstr "Zezwól na połączenie na telewizorze…"
 msgid "Could not connect to the TV."
 msgstr "Nie udało się połączyć z telewizorem."
 
+#, python-brace-format
+msgid "Reassign “{key}”?"
+msgstr "Przypisać ponownie „{key}”?"
+
+#, python-brace-format
+msgid "This key is already used for “{action}”."
+msgstr "Ten klawisz jest już używany dla „{action}”."
+
+msgid "Cancel"
+msgstr "Anuluj"
+
+msgid "Reassign"
+msgstr "Przypisz ponownie"
+
+#, python-brace-format
+msgid "Press a key for “{action}”"
+msgstr "Naciśnij klawisz dla „{action}”"
+
+msgid "Press Escape to cancel."
+msgstr "Naciśnij Escape, aby anulować."
+
+msgid "Remove"
+msgstr "Usuń"
+
+msgid "This key can't be used. Press another one, without Ctrl, Alt or Super."
+msgstr "Nie można użyć tego klawisza. Naciśnij inny, bez Ctrl, Alt ani Super."
+
 msgid "Open Link on TV"
 msgstr "Otwórz link na telewizorze"
 
 msgid "The TV opens the link in a matching app, such as YouTube, or in a browser."
 msgstr "Telewizor otworzy link w odpowiedniej aplikacji, np. YouTube, lub w przeglądarce."
 
-msgid "Cancel"
-msgstr "Anuluj"
+msgid "Tip: press Ctrl+V in the main window to open a copied link right away."
+msgstr "Wskazówka: naciśnij Ctrl+V w głównym oknie, aby od razu otworzyć skopiowany link."
 
 msgid "Open"
 msgstr "Otwórz"
@@ -433,6 +469,13 @@ msgstr "Otwieranie aplikacji wymaga połączenia ADB."
 #, python-brace-format
 msgid "Could not open {app}"
 msgstr "Nie udało się otworzyć {app}"
+
+#, python-brace-format
+msgid "{app} isn't on this TV"
+msgstr "Na tym telewizorze nie ma aplikacji {app}"
+
+msgid "The TV's apps aren't known yet. Try again in a moment."
+msgstr "Aplikacje telewizora nie są jeszcze znane. Spróbuj ponownie za chwilę."
 
 msgid "Device is not connected."
 msgstr "Urządzenie nie jest połączone."
@@ -818,16 +861,6 @@ msgstr "Przywróć domyślne"
 msgid "Not set"
 msgstr "Nie ustawiono"
 
-#, python-brace-format
-msgid "Press a key for “{action}”"
-msgstr "Naciśnij klawisz dla „{action}”"
-
-msgid "Press Escape to cancel."
-msgstr "Naciśnij Escape, aby anulować."
-
-msgid "This key can't be used. Press another one, without Ctrl, Alt or Super."
-msgstr "Nie można użyć tego klawisza. Naciśnij inny, bez Ctrl, Alt ani Super."
-
 msgid "Each of these keys triggers this action."
 msgstr "Każdy z tych klawiszy wywołuje to działanie."
 
@@ -836,20 +869,6 @@ msgstr "Dodaj klawisz…"
 
 msgid "Numeric keypad"
 msgstr "Klawiatura numeryczna"
-
-msgid "Remove"
-msgstr "Usuń"
-
-#, python-brace-format
-msgid "Reassign “{key}”?"
-msgstr "Przypisać ponownie „{key}”?"
-
-#, python-brace-format
-msgid "This key is already used for “{action}”."
-msgstr "Ten klawisz jest już używany dla „{action}”."
-
-msgid "Reassign"
-msgstr "Przypisz ponownie"
 
 msgid "Shortcuts"
 msgstr "Skróty"
@@ -862,6 +881,9 @@ msgstr "Szukaj według działania lub klawisza"
 
 msgid "No Shortcuts Found"
 msgstr "Nie znaleziono skrótów"
+
+msgid "To give an app a key, use the keyboard button in the Open App list."
+msgstr "Aby przypisać klawisz do aplikacji, użyj przycisku klawiatury na liście Otwórz aplikację."
 
 msgid "Reset All Shortcuts…"
 msgstr "Przywróć wszystkie skróty…"
