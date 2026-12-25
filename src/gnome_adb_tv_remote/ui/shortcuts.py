@@ -2,6 +2,7 @@
 Keyboard shortcuts: the actions, their default keys and the user's changes.
 
 Keys are stored as Gdk key names. Every key belongs to at most one action.
+Opening an app on the TV is an action too, see app_action(); it has no default keys.
 """
 
 from __future__ import annotations
@@ -105,6 +106,8 @@ ACTION_TO_KEYCODE: dict[str, str] = {
 _MORE_MENU_ACTIONS = ("open-link", "touchpad", "screenshot")
 WINDOW_ACTIONS = ("switch-tv", "open-app", *_MORE_MENU_ACTIONS)
 
+_APP_PREFIX = "app:"
+
 # Human-readable action names; translate them with _() when shown
 ACTION_LABELS: dict[str, str] = {
     "dpad-up": N_("Up"),
@@ -161,6 +164,16 @@ ACTION_CATEGORIES: dict[str, list[str]] = {
         "guide", "info", "settings", "red", "green", "yellow", "blue",
     ],
 }
+
+
+def app_action(package: str) -> str:
+    """The action that opens this app, on any TV that has it."""
+    return _APP_PREFIX + package
+
+
+def app_package(action: str) -> str | None:
+    """The package of the app that the action opens; None for other actions."""
+    return action.removeprefix(_APP_PREFIX) if action.startswith(_APP_PREFIX) else None
 
 
 # Names that the same physical key can also have, e.g. numpad keys without Num Lock
@@ -286,12 +299,17 @@ def find_action(shortcuts: dict[str, list[str]], key_names: list[str]) -> str | 
 
 
 def set_keys(shortcuts: dict[str, list[str]], action: str, key_names: list[str]) -> None:
-    """Give an action these keys, and take them away from any other action."""
+    """Give an action these keys, and take them away from any other action.
+
+    Apps are only in the shortcuts while they have keys.
+    """
     taken = {main_key_name(k) for k in key_names}
     for other, keys in shortcuts.items():
         if other != action:
             shortcuts[other] = [k for k in keys if main_key_name(k) not in taken]
     shortcuts[action] = list(key_names)
+    for app in [a for a, keys in shortcuts.items() if app_package(a) and not keys]:
+        del shortcuts[app]
 
 
 def save_shortcuts(settings: Gio.Settings, shortcuts: dict[str, list[str]]) -> None:
@@ -316,7 +334,7 @@ def load_shortcuts(settings: Gio.Settings) -> dict[str, list[str]]:
     try:
         custom = json.loads(settings.get_string("keyboard-shortcuts"))
         if custom:
-            custom = {action: keys for action, keys in custom.items() if action in shortcuts}
+            custom = {action: keys for action, keys in custom.items() if action in shortcuts or app_package(action)}
             # A key the user chose may since have become the default of a new action
             taken = {main_key_name(k) for keys in custom.values() for k in keys}
             for action, keys in shortcuts.items():
@@ -349,9 +367,12 @@ def load_shortcuts_from_settings(settings: Gio.Settings) -> dict[int, str]:
 
 
 def load_window_action_keys(settings: Gio.Settings) -> dict[int, str]:
-    """Return a mapping of Gdk keyval -> name of the main window's action."""
-    shortcuts = load_shortcuts(settings)
-    keyvals = ((gdk_name_to_keyval(key), action) for action in WINDOW_ACTIONS for key in shortcuts[action])
+    """Return a mapping of Gdk keyval -> name of the main window's action, or the action of an app."""
+    keyvals = (
+        (gdk_name_to_keyval(key), action)
+        for action, keys in load_shortcuts(settings).items() if action in WINDOW_ACTIONS or app_package(action)
+        for key in keys
+    )
     return {keyval: action for keyval, action in keyvals if keyval is not None}
 
 

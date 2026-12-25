@@ -9,18 +9,16 @@ from typing import Callable
 import gi
 
 gi.require_version("Gtk", "4.0")
-gi.require_version("Gdk", "4.0")
 gi.require_version("Adw", "1")
 
-from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
 
 from ..core.i18n import _  # noqa: E402
+from .key_dialog import action_label, add_keycap_css, choose_key, create_keycap  # noqa: E402
 from .shortcuts import (  # noqa: E402
     ACTION_CATEGORIES,
-    ACTION_LABELS,
     DEFAULT_SHORTCUTS,
-    all_key_names,
-    find_action,
+    app_package,
     get_key_display_name,
     is_default,
     load_shortcuts,
@@ -32,34 +30,14 @@ from .shortcuts import (  # noqa: E402
     shortcut_labels,
 )
 
-_CSS = """
-.keycap {
-    min-width: 14px;
-    padding: 2px 8px;
-    border-radius: 6px;
-    font-size: 0.9em;
-    background-color: color-mix(in srgb, currentColor 8%, transparent);
-    box-shadow: inset 0 -2px color-mix(in srgb, currentColor 12%, transparent);
-}
-.keycap.found {
-    background-color: var(--accent-bg-color);
-    color: var(--accent-fg-color);
-}
-"""
-
-# The main window ignores keys pressed together with one of these
-_MODIFIERS = (
-    Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK
-    | Gdk.ModifierType.SUPER_MASK | Gdk.ModifierType.META_MASK
-)
-
 
 class _ShortcutRow(Adw.ActionRow):
     """An action with its keys; opens the page to change them."""
 
-    def __init__(self, action: str, on_reset: Callable[[str], None]) -> None:
-        super().__init__(title=GLib.markup_escape_text(_(ACTION_LABELS[action])), activatable=True)
+    def __init__(self, action: str, label: str, on_reset: Callable[[str], None]) -> None:
+        super().__init__(title=GLib.markup_escape_text(label), activatable=True)
         self.action = action
+        self.label = label
         self._reset_btn = Gtk.Button(
             icon_name="edit-undo-symbolic", valign=Gtk.Align.CENTER, tooltip_text=_("Reset to default")
         )
@@ -78,8 +56,7 @@ class _ShortcutRow(Adw.ActionRow):
         # With the found ones that are normally left out
         labels = list(dict.fromkeys(shortcut_labels(self.action, key_names) + found))
         for text in labels:
-            keycap = Gtk.Label(label=text)
-            keycap.add_css_class("keycap")
+            keycap = create_keycap(text)
             if text in found:
                 keycap.add_css_class("found")
             self._keys.append(keycap)
@@ -90,46 +67,11 @@ class _ShortcutRow(Adw.ActionRow):
         self._reset_btn.set_visible(not is_default(self.action, key_names))
 
 
-class _CaptureDialog(Adw.AlertDialog):
-    """Waits for a key and passes on all its names."""
-
-    def __init__(self, action: str, on_key: Callable[[list[str]], None]) -> None:
-        super().__init__(
-            heading=_("Press a key for “{action}”").format(action=_(ACTION_LABELS[action])),
-            body=_("Press Escape to cancel."),
-        )
-        self._on_key = on_key
-        self.add_response("cancel", _("Cancel"))
-        self.set_close_response("cancel")
-
-        keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
-        keys.connect("key-pressed", self._on_key_pressed)
-        self.add_controller(keys)
-
-    def _on_key_pressed(
-        self, controller: Gtk.EventControllerKey, keyval: int, _keycode: int, state: Gdk.ModifierType
-    ) -> bool:
-        if keyval == Gdk.KEY_Escape:
-            return False  # closes the dialog
-        event = controller.get_current_event()
-        if event and event.is_modifier():
-            return True
-        if state & _MODIFIERS:
-            self.set_body(_("This key can't be used. Press another one, without Ctrl, Alt or Super."))
-            return True
-
-        names = all_key_names(keyval)
-        if names:
-            self.close()
-            self._on_key(names)
-        return True
-
-
 class _ActionPage(Adw.NavigationPage):
     """Lists the keys of one action, to add and remove them."""
 
     def __init__(self, page: ShortcutsPage, action: str) -> None:
-        super().__init__(title=_(ACTION_LABELS[action]))
+        super().__init__(title=page.label(action))
         self._page = page
         self._action = action
 
@@ -154,7 +96,7 @@ class _ActionPage(Adw.NavigationPage):
         for row in self._rows:
             self._group.remove(row)
         self._rows = []
-        key_names = self._page.shortcuts[self._action]
+        key_names = self._page.keys(self._action)
         for key in dict.fromkeys(main_key_name(k) for k in key_names):
             row = Adw.ActionRow(title=GLib.markup_escape_text(get_key_display_name(key).removeprefix("Num ")))
             if key.startswith("KP_"):
@@ -173,33 +115,14 @@ class _ActionPage(Adw.NavigationPage):
 
     def _on_remove(self, key: str) -> None:
         self._add_row.grab_focus()  # the focused button is about to go away
-        keys = self._page.shortcuts[self._action]
+        keys = self._page.keys(self._action)
         self._page.change(self._action, [k for k in keys if main_key_name(k) != key])
 
     def _on_add(self, *_args) -> None:
-        _CaptureDialog(self._action, self._on_key).present(self)
-
-    def _on_key(self, names: list[str]) -> None:
-        used_for = find_action(self._page.shortcuts, names)
-        if used_for == self._action:
-            return
-        if not used_for:
-            self._add_key(names)
-            return
-        dialog = Adw.AlertDialog(
-            heading=_("Reassign “{key}”?").format(key=get_key_display_name(names[0])),
-            body=_("This key is already used for “{action}”.").format(action=_(ACTION_LABELS[used_for])),
-        )
-        dialog.add_response("cancel", _("Cancel"))
-        dialog.add_response("reassign", _("Reassign"))
-        dialog.set_close_response("cancel")
-        dialog.set_default_response("reassign")
-        dialog.set_response_appearance("reassign", Adw.ResponseAppearance.SUGGESTED)
-        dialog.connect("response", lambda _d, response: response == "reassign" and self._add_key(names))
-        dialog.present(self)
+        choose_key(self, self._action, self._page.shortcuts, self._page.label, self._add_key)
 
     def _add_key(self, names: list[str]) -> None:
-        self._page.change(self._action, self._page.shortcuts[self._action] + names)
+        self._page.change(self._action, self._page.keys(self._action) + names)
 
 
 class ShortcutsPage(Adw.PreferencesPage):
@@ -218,12 +141,7 @@ class ShortcutsPage(Adw.PreferencesPage):
         self._rows: dict[str, _ShortcutRow] = {}
         self.shortcuts = load_shortcuts(settings)
 
-        css_provider = Gtk.CssProvider()
-        css_provider.load_from_string(_CSS)
-        Gtk.StyleContext.add_provider_for_display(
-            Gdk.Display.get_default(), css_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
-        )
-
+        add_keycap_css()
         self._search = Gtk.SearchEntry(placeholder_text=_("Search by action or key"))
         self._search.set_key_capture_widget(self)  # just start typing
         self._search.connect("changed", lambda *_: self._on_search_changed())
@@ -250,16 +168,15 @@ class ShortcutsPage(Adw.PreferencesPage):
         for category, actions in ACTION_CATEGORIES.items():
             group = Adw.PreferencesGroup(title=GLib.markup_escape_text(_(category)))
             for action in actions:
-                row = _ShortcutRow(action, on_reset=self.reset)
-                row.connect("activated", self._on_row_activated, action)
-                group.add(row)
-                self._rows[action] = row
-                result = _ShortcutRow(action, on_reset=self.reset)
-                result.connect("activated", self._on_row_activated, action)
-                self._result_rows.append(result)
-                self._results.append(result)
+                self._add_action(action, group)
             self.add(group)
             self._category_groups.append(group)
+        # The apps that have a key
+        self._apps_group = Adw.PreferencesGroup(
+            title=_("Apps"), description=_("To give an app a key, use the keyboard button in the Open App list.")
+        )
+        self.add(self._apps_group)
+        self._category_groups.append(self._apps_group)
 
         self._reset_all_group = Adw.PreferencesGroup()
         reset_all_row = Adw.ButtonRow(title=_("Reset All Shortcuts…"))
@@ -270,10 +187,49 @@ class ShortcutsPage(Adw.PreferencesPage):
         self._refresh()
         # The dialog is used again the next time
         dialog.connect("closed", lambda *_: self._search.set_text(""))
+        # Keys of apps are set outside of this dialog
+        settings.connect("changed::keyboard-shortcuts", lambda *_: self._on_settings_changed())
+
+    def label(self, action: str) -> str:
+        return action_label(self._settings, action)
+
+    def keys(self, action: str) -> list[str]:
+        return self.shortcuts.get(action, [])  # an app without keys isn't in there
+
+    def _add_action(self, action: str, group: Adw.PreferencesGroup) -> None:
+        """Add the row of an action to the group, and another one to the search results."""
+        row, result = (_ShortcutRow(action, self.label(action), on_reset=self.reset) for _i in range(2))
+        for r in (row, result):
+            r.connect("activated", self._on_row_activated, action)
+        group.add(row)
+        self._rows[action] = row
+        self._result_rows.append(result)
+        self._results.append(result)
+
+    def _update_app_rows(self) -> None:
+        """Have a row for each app with a key."""
+        shown = {action: row.label for action, row in self._rows.items() if app_package(action)}
+        apps = {action: self.label(action) for action in self.shortcuts if app_package(action)}
+        if apps == shown:
+            return
+        for action in shown:
+            self._apps_group.remove(self._rows.pop(action))
+        for result in [r for r in self._result_rows if app_package(r.action)]:
+            self._result_rows.remove(result)
+            self._results.remove(result)
+        for action in sorted(apps, key=lambda a: apps[a].casefold()):
+            self._add_action(action, self._apps_group)
+
+    def _on_settings_changed(self) -> None:
+        shortcuts = load_shortcuts(self._settings)
+        if shortcuts != self.shortcuts:
+            self.shortcuts = shortcuts
+            self._refresh()
 
     def _refresh(self) -> None:
+        self._update_app_rows()
         for action, row in self._rows.items():
-            row.show_keys(self.shortcuts[action])
+            row.show_keys(self.keys(action))
         self._refresh_search()
         if self._action_page:
             self._action_page.refresh()
@@ -292,7 +248,7 @@ class ShortcutsPage(Adw.PreferencesPage):
         if not query:
             return
         for row in self._result_rows:
-            row.show_keys(self.shortcuts[row.action], query)
+            row.show_keys(self.keys(row.action), query)
         self._results.invalidate_filter()
         self._results.invalidate_sort()
         found = self._best_result() is not None
@@ -300,7 +256,7 @@ class ShortcutsPage(Adw.PreferencesPage):
         self._no_results.set_visible(not found)
 
     def _rank(self, row: _ShortcutRow) -> int | None:
-        return search_rank(_(ACTION_LABELS[row.action]), self.shortcuts[row.action], self._search.get_text())
+        return search_rank(row.label, self.keys(row.action), self._search.get_text())
 
     def _compare_results(self, row: _ShortcutRow, other: _ShortcutRow, *_args) -> int:
         """Best match first; equal ones stay in the order of the categories."""
@@ -344,7 +300,7 @@ class ShortcutsPage(Adw.PreferencesPage):
         self._save()
 
     def reset(self, action: str) -> None:
-        self.change(action, DEFAULT_SHORTCUTS[action])
+        self.change(action, DEFAULT_SHORTCUTS.get(action, []))
 
     def _on_row_activated(self, _row: Adw.ActionRow, action: str) -> None:
         self._action_page = _ActionPage(self, action)

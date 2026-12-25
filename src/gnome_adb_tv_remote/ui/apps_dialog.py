@@ -20,6 +20,8 @@ from gi.repository import Adw, Gdk, Gio, GLib, Graphene, Gtk, Pango  # noqa: E40
 
 from ..core.i18n import _  # noqa: E402
 from ..core.tv_apps import TvApp  # noqa: E402
+from .key_dialog import add_keycap_css, choose_key, create_keycap  # noqa: E402
+from .shortcuts import app_action, set_keys, shortcut_labels  # noqa: E402
 from .ui_utils import search_key  # noqa: E402
 
 
@@ -74,6 +76,9 @@ class AppsDialog(Adw.Dialog):
         *,
         pinned: list[str],
         on_pinned_changed: Callable[[list[str]], None],
+        shortcuts: dict[str, list[str]],
+        action_label: Callable[[str], str],
+        on_shortcuts_changed: Callable[[dict[str, list[str]]], None],
         on_reload: Callable[[], None],
         on_chosen: Callable[[TvApp], None],
     ) -> None:
@@ -82,12 +87,18 @@ class AppsDialog(Adw.Dialog):
             apps: The apps known so far; may be empty.
             pinned: Packages of the apps to show at the top, in this order.
             on_pinned_changed: Called with the new pinned packages.
+            shortcuts: The keys of all actions, to set those of the apps.
+            action_label: Returns the name of an action.
+            on_shortcuts_changed: Called with the new shortcuts.
             on_reload: Called to ask the TV again.
             on_chosen: Called with the app to open.
         """
         super().__init__(title=_("Open App on TV"), content_width=420, content_height=560)
         self._pinned = list(pinned)
         self._on_pinned_changed = on_pinned_changed
+        self._shortcuts = shortcuts
+        self._action_label = action_label
+        self._on_shortcuts_changed = on_shortcuts_changed
         self._on_reload = on_reload
         self._on_chosen = on_chosen
         self._apps: list[TvApp] = []  # as shown
@@ -134,6 +145,7 @@ class AppsDialog(Adw.Dialog):
         Gtk.StyleContext.add_provider_for_display(
             Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
         )
+        add_keycap_css()
         self._chip_box = Adw.WrapBox(child_spacing=6, line_spacing=6)
         self._list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.BROWSE, valign=Gtk.Align.START)
         self._list.add_css_class("boxed-list")
@@ -248,13 +260,18 @@ class AppsDialog(Adw.Dialog):
             self._chip_box.append(chip)
 
     def _create_chip(self, app: TvApp) -> Gtk.Button:
+        content = Gtk.Box(spacing=6)
+        content.append(Gtk.Label(label=app.name, ellipsize=Pango.EllipsizeMode.END, max_width_chars=30))
         chip = Gtk.Button(
-            child=Gtk.Label(label=app.name, ellipsize=Pango.EllipsizeMode.END, max_width_chars=30),
-            tooltip_text=_("Right-click to unpin"),
+            child=content,
+            tooltip_text=_("Right-click to unpin or set a key"),
             focus_on_click=False,  # keep typing in the search
         )
         chip.add_css_class("app-chip")
         chip.app = app
+        chip.keycap = create_keycap("")
+        content.append(chip.keycap)
+        self._update_chip_key(chip)
         chip.connect("clicked", lambda *_: self._choose(app))
         chip.connect("notify::has-focus", lambda *_: chip.has_focus() and self._select(chip))
 
@@ -263,8 +280,12 @@ class AppsDialog(Adw.Dialog):
         unpin.connect("activate", lambda *_: GLib.idle_add(self._unpin_chip, app))
         group = Gio.SimpleActionGroup()
         group.add_action(unpin)
+        set_key = Gio.SimpleAction.new("set-key", None)
+        set_key.connect("activate", lambda *_: GLib.idle_add(self._choose_chip_key, app))
+        group.add_action(set_key)
         chip.insert_action_group("chip", group)
         menu = Gio.Menu()
+        menu.append(_("Set Key…"), "chip.set-key")
         menu.append(_("Unpin"), "chip.unpin")
         chip.menu = Gtk.PopoverMenu.new_from_model(menu)
         chip.menu.set_parent(chip)
@@ -303,9 +324,59 @@ class AppsDialog(Adw.Dialog):
         pin_btn.add_css_class("circular")
         self._update_pin_button(pin_btn)
         pin_btn.connect("toggled", self._on_pin_toggled, app)
+        key_btn = Gtk.Button(valign=Gtk.Align.CENTER, focus_on_click=False)
+        key_btn.add_css_class("flat")
+        key_btn.connect("clicked", lambda *_: self._choose_key(app))
+        row.key_btn = key_btn
+        self._update_key_button(row)
+        row.add_suffix(key_btn)
         row.add_suffix(pin_btn)
         row.pin_btn = pin_btn
         return row
+
+    def _key_label(self, app: TvApp) -> str:
+        """The keys that open the app as text; empty if there are none."""
+        action = app_action(app.package)
+        return " / ".join(shortcut_labels(action, self._shortcuts.get(action, [])))
+
+    def _update_key_button(self, row: Adw.ActionRow) -> None:
+        keys = self._key_label(row.app)
+        if keys:
+            row.key_btn.set_child(create_keycap(keys))
+            row.key_btn.set_tooltip_text(_("Change Key"))
+            row.key_btn.remove_css_class("dim-label")
+            row.key_btn.remove_css_class("circular")
+        else:
+            row.key_btn.set_icon_name("input-keyboard-symbolic")
+            row.key_btn.set_tooltip_text(_("Open with a Key"))
+            row.key_btn.add_css_class("dim-label")
+            row.key_btn.add_css_class("circular")
+
+    def _update_chip_key(self, chip: Gtk.Button) -> None:
+        keys = self._key_label(chip.app)
+        chip.keycap.set_label(keys)
+        chip.keycap.set_visible(bool(keys))
+
+    def _choose_key(self, app: TvApp) -> None:
+        action = app_action(app.package)
+
+        def set_key(names: list[str]) -> None:
+            set_keys(self._shortcuts, action, names)
+            for row in self._rows.values():  # the key may have been another app's
+                self._update_key_button(row)
+            for chip in self._chips:
+                self._update_chip_key(chip)
+            self._on_shortcuts_changed(self._shortcuts)
+
+        has_key = action in self._shortcuts
+        choose_key(
+            self, action, self._shortcuts, self._action_label, set_key, (lambda: set_key([])) if has_key else None
+        )
+
+    def _choose_chip_key(self, app: TvApp) -> bool:
+        self._search.grab_focus()  # the menu had it
+        self._choose_key(app)
+        return False
 
     @staticmethod
     def _update_pin_button(button: Gtk.ToggleButton) -> None:

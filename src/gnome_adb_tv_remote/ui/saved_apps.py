@@ -39,6 +39,15 @@ def save_apps(settings: Gio.Settings, device_id: str, apps: list[TvApp]) -> None
     settings.set_string(_KEY, json.dumps(saved, ensure_ascii=False))
 
 
+def app_name(settings: Gio.Settings, package: str) -> str:
+    """The name of an app on any of the TVs, or else its package."""
+    for device_id in _load(settings):
+        for app in load_apps(settings, device_id):
+            if app.package == package:
+                return app.name
+    return package
+
+
 def load_pinned(settings: Gio.Settings, device_id: str, ip: str) -> list[str]:
     """The packages pinned for a TV, in the order they were pinned.
 

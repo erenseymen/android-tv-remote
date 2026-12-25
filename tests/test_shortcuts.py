@@ -11,6 +11,8 @@ from gnome_adb_tv_remote.ui.shortcuts import (  # noqa: E402
     ACTION_LABELS,
     DEFAULT_SHORTCUTS,
     all_key_names,
+    app_action,
+    app_package,
     find_action,
     format_shortcuts,
     get_key_display_name,
@@ -18,6 +20,7 @@ from gnome_adb_tv_remote.ui.shortcuts import (  # noqa: E402
     load_shortcuts,
     load_window_action_keys,
     matching_keys,
+    save_shortcuts,
     search_rank,
     set_keys,
 )
@@ -94,3 +97,24 @@ def test_matching_keys_prefer_the_key_itself():
     assert matching_keys(["s", "space"], "s") == ["s"]
     assert matching_keys(["s", "space"], "sp") == ["space"]
     assert matching_keys(["s"], " ") == []
+
+
+def test_keys_that_open_apps():
+    netflix, youtube = app_action("com.netflix.ninja"), app_action("com.google.android.youtube.tv")
+    assert app_package(netflix) == "com.netflix.ninja"
+    assert app_package("open-app") is None
+
+    saved = {}
+    shortcuts = load_shortcuts(_settings({}))
+    set_keys(shortcuts, netflix, ["o"])  # a default key of another action
+    set_keys(shortcuts, youtube, ["F5"])
+    save_shortcuts(SimpleNamespace(set_string=saved.__setitem__), shortcuts)
+    settings = SimpleNamespace(get_string=saved.__getitem__)
+    assert load_shortcuts(settings) == shortcuts
+    keys = load_window_action_keys(settings)
+    assert (keys[Gdk.KEY_o], keys[Gdk.KEY_F5]) == (netflix, youtube)
+
+    set_keys(shortcuts, youtube, ["o"])
+    assert netflix not in shortcuts  # its only key was taken away
+    set_keys(shortcuts, "open-app", ["o"])
+    assert shortcuts == load_shortcuts(_settings({}))

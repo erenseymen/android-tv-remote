@@ -38,7 +38,9 @@ from ..core.atv_remote import (  # noqa: E402
 )
 from .device_dialog import DeviceDialog  # noqa: E402
 from .preferences_dialog import PreferencesDialog  # noqa: E402
+from .key_dialog import action_label  # noqa: E402
 from .shortcuts import (  # noqa: E402
+    app_package,
     load_shortcuts,
     load_shortcuts_from_settings,
     load_window_action_keys,
@@ -46,6 +48,7 @@ from .shortcuts import (  # noqa: E402
     get_focus_keyboard_keys,
     get_search_keys,
     get_notifications_keys,
+    save_shortcuts,
 )
 from .remote_panel import RemotePanel  # noqa: E402
 from .info_dialog import InfoDialog  # noqa: E402
@@ -57,7 +60,7 @@ from .touchpad import Touchpad  # noqa: E402
 from .input_device_dialog import InputDeviceDialog  # noqa: E402
 from .pin_pairing import PinPairingFlow, remote_client_name  # noqa: E402
 from .input_support import load_input_support, save_input_support  # noqa: E402
-from .saved_apps import load_apps, load_pinned, save_apps, save_pinned  # noqa: E402
+from .saved_apps import app_name, load_apps, load_pinned, save_apps, save_pinned  # noqa: E402
 from ..core.mpris_service import MprisService  # noqa: E402
 from ..core.tv_apps import TvApp, list_apps  # noqa: E402
 from ..core import wol, youtube  # noqa: E402
@@ -881,10 +884,11 @@ class MainWindow(Adw.ApplicationWindow):
             apps,
             pinned=load_pinned(self._settings, device_id, ip),
             on_pinned_changed=lambda packages: save_pinned(self._settings, device_id, packages),
+            shortcuts=load_shortcuts(self._settings),
+            action_label=lambda action: action_label(self._settings, action),
+            on_shortcuts_changed=self._on_app_shortcuts_changed,
             on_reload=lambda: self._fetch_apps(adb, device_id),
-            on_chosen=lambda app: self._run_on_tv(
-                lambda: adb.launch_app(app.component), _("Could not open {app}").format(app=app.name)
-            ),
+            on_chosen=lambda app: self._launch_app(adb, app),
         )
         self._apps_dialog = (device_id, dialog)
         dialog.connect("closed", self._on_apps_dialog_closed)
@@ -892,6 +896,30 @@ class MainWindow(Adw.ApplicationWindow):
         if device_id not in self._apps_fetched or not apps:
             self._fetch_apps(adb, device_id)
         dialog.present(self)
+
+    def _launch_app(self, adb: AdbTcpClient, app: TvApp) -> None:
+        self._run_on_tv(lambda: adb.launch_app(app.component), _("Could not open {app}").format(app=app.name))
+
+    def _on_app_shortcuts_changed(self, shortcuts: dict[str, list[str]]) -> None:
+        save_shortcuts(self._settings, shortcuts)
+        self.reload_shortcuts()
+
+    def _open_app_by_key(self, package: str) -> None:
+        """Open the app on the connected TV, if it has it."""
+        adb = self._adb
+        if not adb:
+            self._toast(_("Opening apps needs an ADB connection."))
+            return
+        device_id = self._device_id(self._connected_ip)
+        apps = load_apps(self._settings, device_id)
+        app = next((app for app in apps if app.package == package), None)
+        if app:
+            self._launch_app(adb, app)
+        elif apps:
+            self._toast(_("{app} isn't on this TV").format(app=app_name(self._settings, package)))
+        else:
+            self._toast(_("The TV's apps aren't known yet. Try again in a moment."))
+            self._fetch_apps(adb, device_id)
 
     def _on_apps_dialog_closed(self, dialog: AppsDialog) -> None:
         if self._apps_dialog and self._apps_dialog[1] is dialog:
@@ -1669,8 +1697,13 @@ class MainWindow(Adw.ApplicationWindow):
         if not action:
             return False
         self._held_keyval = keyval
-        if not repeat:
-            self.lookup_action(action).activate(None)  # does nothing while disabled, like the menu item
+        if repeat:
+            return True
+        # Does nothing while disabled, like the menu item
+        if not (package := app_package(action)):
+            self.lookup_action(action).activate(None)
+        elif self.lookup_action("open-app").get_enabled():
+            self._open_app_by_key(package)
         return True
 
     def _start_kb_long_press_timer(self, keyval: int, keycode: str) -> None:
